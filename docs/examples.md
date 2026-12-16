@@ -118,7 +118,25 @@ let value: serde_json::Value = response.json()?;
 Reintentos acotados solo para `GET`/`HEAD`, límite de cuerpo, TLS estricto y errores
 `problem+json` tipados. El cliente de NeoServer que envolverá esta base llegará en F3.
 
-## 5. Fixtures de conformidad
+## 5. Sesión de aplicación con `neosdk-session`
+
+```rust
+use neosdk::session::{SessionCookieConfig, hash_token, new_session_material, verify_csrf};
+
+let cookies = SessionCookieConfig::new("neohub", true)?;
+let material = new_session_material();
+let token_hash = hash_token(material.session_token.expose_secret());
+// El host guarda token_hash y el hash CSRF en su tabla y cifra los tokens OIDC con TokenCipher.
+let set_cookie = cookies.session_cookie(material.session_token.expose_secret())?;
+let csrf_cookie = cookies.csrf_cookie(material.csrf_token.expose_secret())?;
+// En mutaciones: doble envío cookie/header y comparación con el hash almacenado.
+let ok = verify_csrf(&stored_csrf_hash, cookie_token, header_token);
+```
+
+NeoHub es el ejemplo real de uso: `crates/neohub-identity` conserva sus tablas y revalidación,
+pero delega cookies, CSRF y `TokenCipher` en NeoSDK.
+
+## 6. Fixtures de conformidad
 
 ```bash
 cargo run -q -p neosdk-conformance -- fixtures

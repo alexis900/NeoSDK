@@ -52,7 +52,12 @@ integración en aplicaciones todavía.
 `check-arch` verdes; una app piloto puede importar el crate y reproducir su flujo actual sin
 regresiones; los fixtures son autosuficientes y no requieren red externa.
 
-## F2 — Primitivas de sesión y piloto de adopción (0.2.0)
+## F2 — Primitivas de sesión y piloto de adopción (0.2.0, piloto NeoHub completado 2026-12-17)
+
+**Estado:** `neosdk-session` implementado y **NeoHub migrado** como piloto (`neohub-identity`
+consume `neosdk::neoid` + `neosdk::session`; sin OIDC/criptografía/cookies duplicadas y con sus
+10 tests de integración en verde). Pendiente el spike del segundo consumidor para cerrar la puerta
+completa de F2.
 
 **Objetivo:** validar que la abstracción se sostiene en un consumidor real y preparar el segundo.
 

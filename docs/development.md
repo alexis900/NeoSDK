@@ -1,7 +1,8 @@
 # Desarrollo, pruebas, versionado y CI/CD
 
-> Este documento describe la estrategia de desarrollo. F1 está implementado en el workspace Rust
-> con CI ejecutable; los módulos `session` y `neoserver` llegarán en fases posteriores.
+> Este documento describe la estrategia de desarrollo. F1 y la parte de F2 (`session` + piloto
+> NeoHub) están implementados con CI ejecutable; `neoserver` llegará en F3 y el segundo consumidor
+> de F2 está pendiente de spike.
 
 ## Toolchain y requisitos
 

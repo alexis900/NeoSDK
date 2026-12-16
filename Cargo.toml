@@ -3,7 +3,7 @@ resolver = "3"
 members = ["crates/*", "tools/conformance", "examples/*", "xtask"]
 
 [workspace.package]
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 rust-version = "1.90"
 license = "Apache-2.0"
@@ -36,6 +36,7 @@ neosdk-core = { path = "crates/neosdk-core" }
 neosdk-http = { path = "crates/neosdk-http" }
 neosdk-neoid = { path = "crates/neosdk-neoid" }
 neosdk-oidc = { path = "crates/neosdk-oidc" }
+neosdk-session = { path = "crates/neosdk-session" }
 neosdk = { path = "crates/neosdk" }
 
 [workspace.lints.rust]

@@ -20,9 +20,10 @@ neosdk (fachada)
 - `neosdk-neoserver` no depende de `neosdk-neoid`; acepta cualquier fuente de bearer token.
 - La fachada `neosdk` no añade lógica: reexporta y organiza features.
 
-La lista se verifica con `cargo xtask check-arch` contra `docs/architecture/modules.toml`
-(implementado en F1). `neosdk-session` (F2) y `neosdk-neoserver` (F3) se añadirán a la allowlist
-cuando se implementen; su posición prevista está en el diagrama anterior.
+La lista se verifica con `cargo xtask check-arch` contra `docs/architecture/modules.toml`.
+`neosdk-core`, `http`, `oidc`, `neoid`, `session` y la fachada están implementados (F1/F2);
+`neosdk-neoserver` (F3) se añadirá a la allowlist cuando se implemente y su posición prevista está
+en el diagrama anterior.
 
 ## Responsabilidad de cada crate propuesto
 
@@ -95,11 +96,12 @@ cuando se implementen; su posición prevista está en el diagrama anterior.
   sesión, login local (NeoLists conserva su `IdentityProvider` local), avatares (solo si dos
   consumidores lo justifican; NeoLists hoy tiene su propia descarga segura).
 
-### `neosdk-session`
+### `neosdk-session` (implementado en 0.2.0)
 
 - Generación de tokens opacos (256 bits base64url), hash SHA-256 para almacenar, token CSRF,
-  cookies `__Host-` en producción, `HttpOnly`, `Secure`, `SameSite=Lax`, atributos de borrado.
-- Validación de `Origin` estricta y doble envío de CSRF.
+  cookies `__Host-<app>_session`/`__Host-<app>_csrf` en producción con `HttpOnly`, `Secure`,
+  `SameSite=Lax` y atributos de borrado mediante `SessionCookieConfig`.
+- Validación de `Origin` estricta, doble envío de CSRF, `cookie_value` y `CSRF_HEADER`.
 - `SecretCipher` AES-256-GCM + HKDF-SHA-256 + AAD ligado a fila/identificador; versionado de
   formato para rotación de clave.
 - Comprobación de idle/absoluto y helpers de expiración.
@@ -121,8 +123,8 @@ cuando se implementen; su posición prevista está en el diagrama anterior.
 
 - Reexporta los tipos públicos estables y aplica features:
   - `neoid` (por defecto): `neosdk-core` + `neosdk-http` + `neosdk-oidc` + `neosdk-neoid`.
-  - `session` (opt-in): `neosdk-session`.
-  - `neoserver` (opt-in): `neosdk-neoserver`.
+  - `session` (opt-in): `neosdk-session` (usada por NeoHub en el piloto F2).
+  - `neoserver` (opt-in, F3): `neosdk-neoserver`.
   - `rustls`/CA interna ya en `neosdk-http`; no hay feature de TLS inseguro.
 - `default-features = false` permite usar solo `neoid` o solo `http` si el consumidor lo
   necesita; la documentación recomienda la combinación mínima.

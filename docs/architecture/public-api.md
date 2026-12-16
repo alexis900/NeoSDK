@@ -1,8 +1,8 @@
 # Contratos e interfaces públicas
 
-> Estado: **F1 implementado (0.1.0)**. Las firmas describen la API pública real de los crates
-> `neosdk-core`, `neosdk-http`, `neosdk-oidc`, `neosdk-neoid` y `neosdk`. `session` (F2) y
-> `neoserver` (F3) se marcan como planificadas. Mientras el proyecto esté en `0.x` la API puede
+> Estado: **F2 parcial (0.2.0)**. Las firmas describen la API pública real de los crates
+> `neosdk-core`, `neosdk-http`, `neosdk-oidc`, `neosdk-neoid`, `neosdk-session` y `neosdk`.
+> `neoserver` (F3) se marca como planificado. Mientras el proyecto esté en `0.x` la API puede
 > cambiar con aviso en CHANGELOG.
 
 ## Convenciones generales
@@ -298,21 +298,39 @@ UserInfo manda en organización, permisos y perfil vigentes; el ID token validad
 `aal`/`amr`/`auth_time`/`sid` (con `aal` derivado de `acr` o `0` si no se declara). Los permisos
 se limitan al conjunto devuelto por NeoID; el catálogo y la autorización de negocio son del host.
 
-## Planificado (no implementado en F1)
-
-### `neosdk-session` (F2)
+## `neosdk-session` (implementado en F2, feature `session`)
 
 ```rust
-pub fn new_session_material() -> NewSessionMaterial; // token opaco + CSRF
+pub const CSRF_HEADER: &str = "x-csrf-token";
+
+pub struct NewSessionMaterial {
+    pub session_token: SecretString,
+    pub csrf_token: SecretString,
+}
+pub fn new_session_material() -> NewSessionMaterial;
 pub fn hash_token(token: &str) -> [u8; 32];
-pub fn session_cookie(value: &str, secure: bool) -> String; // __Host- en producción
-pub fn clear_session_cookie(secure: bool) -> String;
-pub fn csrf_cookie(value: &str, secure: bool) -> String;
 pub fn verify_origin(expected_origin: &str, provided: Option<&str>) -> bool;
-pub fn verify_csrf(expected_hash: &[u8], cookie: &str, header: &str) -> bool;
+pub fn verify_csrf(expected_hash: &[u8], cookie_token: &str, header_token: &str) -> bool;
+pub fn cookie_value<'a>(header: &'a str, name: &str) -> Option<&'a str>;
+
+pub struct SessionCookieConfig { /* app + secure */ }
+impl SessionCookieConfig {
+    pub fn new(app: &str, secure: bool) -> Result<Self, ConfigError>;
+    pub fn session_name(&self) -> &str;
+    pub fn csrf_name(&self) -> &str;
+    pub fn secure(&self) -> bool;
+    pub fn session_cookie(&self, value: &str) -> Result<String, ConfigError>;
+    pub fn csrf_cookie(&self, value: &str) -> Result<String, ConfigError>;
+    pub fn clear_session_cookie(&self) -> String;
+    pub fn clear_csrf_cookie(&self) -> String;
+}
 ```
 
-No impondrá esquema SQL ni un store obligatorio; `TokenCipher` ya está disponible en F1.
+En producción genera `__Host-<app>_session` y `__Host-<app>_csrf`; en desarrollo sin `Secure` usa
+`<app>_session`/`<app>_csrf`. No impone esquema SQL ni store: NeoHub conserva `hub_sessions` y
+`login_requests` y usa `TokenCipher` de `neosdk-core`.
+
+## Planificado (no implementado en F1/F2)
 
 ### `neosdk-neoserver` (F3)
 

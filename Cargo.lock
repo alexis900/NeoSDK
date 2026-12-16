@@ -273,7 +273,7 @@ dependencies = [
 
 [[package]]
 name = "example-confidential-backend"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "neosdk",
  "tokio",
@@ -281,7 +281,7 @@ dependencies = [
 
 [[package]]
 name = "example-public-native-backend"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "neosdk",
  "tokio",
@@ -728,17 +728,18 @@ dependencies = [
 
 [[package]]
 name = "neosdk"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "neosdk-core",
  "neosdk-http",
  "neosdk-neoid",
  "neosdk-oidc",
+ "neosdk-session",
 ]
 
 [[package]]
 name = "neosdk-conformance"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "axum",
@@ -753,7 +754,7 @@ dependencies = [
 
 [[package]]
 name = "neosdk-core"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "aes-gcm",
  "base64 0.22.1",
@@ -771,7 +772,7 @@ dependencies = [
 
 [[package]]
 name = "neosdk-http"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "axum",
  "base64 0.22.1",
@@ -788,7 +789,7 @@ dependencies = [
 
 [[package]]
 name = "neosdk-neoid"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "axum",
  "base64 0.22.1",
@@ -802,7 +803,7 @@ dependencies = [
 
 [[package]]
 name = "neosdk-oidc"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "axum",
  "base64 0.22.1",
@@ -813,6 +814,13 @@ dependencies = [
  "serde_json",
  "tokio",
  "url",
+]
+
+[[package]]
+name = "neosdk-session"
+version = "0.2.0"
+dependencies = [
+ "neosdk-core",
 ]
 
 [[package]]
@@ -1841,7 +1849,7 @@ checksum = "3ad82d2a33cdc9674dc7465672f271e096168fcdbe0f799d9e6db8c5892679dc"
 
 [[package]]
 name = "xtask"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "toml",

@@ -1,11 +1,11 @@
 # Diseño del repositorio
 
-## Estado actual (F1, 0.1.0)
+## Estado actual (F2 parcial, 0.2.0)
 
-Existe el workspace Rust con `crates/neosdk-{core,http,oidc,neoid}` y la fachada `neosdk`,
-`fixtures/`, `tools/conformance`, dos ejemplos, `xtask` y la CI. `neosdk-session` y
-`neosdk-neoserver` quedan para F2/F3. No hay paquetes publicados en registros. El diseño F0 y los
-ADRs 0001–0008 están validados como base de esta implementación.
+Existe el workspace Rust con `crates/neosdk-{core,http,oidc,neoid,session}` y la fachada
+`neosdk`, `fixtures/`, `tools/conformance`, dos ejemplos, `xtask` y la CI. NeoHub es el piloto
+migrado a `neoid` + `session`. `neosdk-neoserver` queda para F3 y el spike de un segundo
+consumidor para cerrar F2. No hay paquetes publicados en registros.
 
 ## Estructura objetivo
 
@@ -75,8 +75,8 @@ NeoSDK/
 
 No se crean directorios vacíos artificiales ni capas que no tengan un responsable claro. F1 ya
 está implementado: existen `crates/` (core, http, oidc, neoid y fachada), `fixtures/`,
-`tools/conformance`, `examples/`, `xtask/` y `.github/workflows/ci.yml`. `session` y `neoserver`
-se añadirán en F2/F3.
+`tools/conformance`, `examples/`, `xtask/` y `.github/workflows/ci.yml`. `session` ya está en
+0.2.0; `neoserver` se añadirá en F3.
 
 ## Responsabilidad de cada directorio
 

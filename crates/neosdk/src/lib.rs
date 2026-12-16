@@ -5,8 +5,9 @@
 
 pub use neosdk_core as core;
 pub use neosdk_core::{
-    AuthenticationError, ConfigError, CryptoError, ProblemDetails, ProtocolError, SdkError,
-    SecretString, TransportError, TransportErrorKind,
+    Assurance, AuthenticationError, ConfigError, CryptoError, Organization, OrganizationId,
+    PermissionSet, Principal, ProblemDetails, Profile, ProtocolError, SdkError, SecretString,
+    Subject, TokenCipher, TransportError, TransportErrorKind,
 };
 
 #[cfg(feature = "http")]
@@ -15,6 +16,8 @@ pub use neosdk_http as http;
 pub use neosdk_neoid as neoid;
 #[cfg(feature = "neoid")]
 pub use neosdk_oidc as oidc;
+#[cfg(feature = "session")]
+pub use neosdk_session as session;
 
 /// Canonical SDK version.
 pub const VERSION: &str = neosdk_core::SDK_VERSION;

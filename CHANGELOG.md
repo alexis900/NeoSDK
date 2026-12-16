@@ -5,6 +5,28 @@ Todos los cambios relevantes de NeoSDK se documentan aquí. El formato sigue
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-17
+
+F2 parcial — primitivas de sesión y piloto NeoHub.
+
+### Added
+
+- Crate `neosdk-session`: `new_session_material()` con tokens opacos de 256 bits y CSRF,
+  `hash_token` SHA-256, `SessionCookieConfig` con nombres `__Host-<app>_session`/`_csrf` en
+  producción y atributos `HttpOnly`/`Secure`/`SameSite=Lax`, cookies de borrado, `verify_origin`,
+  `verify_csrf` de doble envío, `cookie_value` y `CSRF_HEADER`.
+- Feature `session` en la fachada `neosdk`; reexportación de `TokenCipher`, `Principal`,
+  `OrganizationId`, `PermissionSet`, `Assurance` y `Profile` en la raíz de la fachada.
+- Tests unitarios de `neosdk-session` para atributos seguros, validación de valores y CSRF/Origin.
+
+### Changed
+
+- Versión del workspace a `0.2.0`; allowlist de módulos y documentación actualizadas.
+- **NeoHub** migrado como piloto: `neohub-identity` consume `neosdk` (`neoid` + `session`) para
+  discovery OIDC, autorización, canje, JWKS, validación de ID token, UserInfo, refresh,
+  revocación, logout, cifrado de tokens, cookies y CSRF; se eliminan sus implementaciones
+  duplicadas con `reqwest`/`jsonwebtoken`/AES-GCM/HKDF y sus tests se mantienen en verde.
+
 ## [0.1.0] - 2026-12-17
 
 F1 — núcleo, OIDC y perfil NeoID. Primer release del workspace Rust; sin publicación en registros.
