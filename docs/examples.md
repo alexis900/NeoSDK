@@ -1,0 +1,128 @@
+# Ejemplos de integración
+
+Los ejemplos compilables están en `examples/` y participan en la CI. Los fragmentos siguientes
+reflejan la API real de F1 (`0.1.0`).
+
+## 1. Backend con cliente confidencial y sesión propia (NeoHub / NeoDNS / NeoStore)
+
+```rust
+use neosdk::neoid::{ClientAuth, NeoIdClient, NeoIdConfig};
+use neosdk::{SecretString, TokenCipher};
+
+// 1. Construcción una vez al arrancar; falla rápido si la configuración es inválida.
+let client = NeoIdClient::discover(
+    NeoIdConfig::new(
+        "https://id.home.arpa",
+        "neohub",
+        ClientAuth::ConfidentialSecret(SecretString::new(secret)),
+        "https://hub.home.arpa/v1/auth/callback",
+    )
+    .with_organization("homelab")
+    .with_expected_organization(org_id)
+    .with_post_logout_redirect("https://hub.home.arpa/")
+    .with_application_permissions(["neohub.app.read", "neohub.app.manage"]),
+).await?;
+
+// 2. Login: la aplicación guarda los secretos de la petición en su almacén cifrado.
+let request = client.begin_authorization()?;
+save_login_state(state_hash(&request.state), &request, &cipher).await?;
+redirect(request.url);
+
+// 3. Callback: consume el estado de un solo uso y valida token + UserInfo + organización.
+let pending = consume_login_state(state_hash(&state)).await?;
+let login = client.exchange_code(
+    &code,
+    "https://hub.home.arpa/v1/auth/callback",
+    &pending.pkce_verifier,
+    &pending.nonce,
+).await?;
+login.identity.require_permission("neohub.app.read")?;
+login.identity.ensure_organization(&org_id)?;
+// La app crea su propia sesión/cookie/CSRF y cifra login.tokens con TokenCipher.
+
+// 4. Renovación: rota el refresh y revalida UserInfo.
+let refreshed = client.refresh(
+    login.tokens.refresh_token.as_ref().expect("offline_access"),
+    None,
+).await?;
+```
+
+Responsabilidad del host: tabla/migración de sesiones, política idle/absoluta, CSRF de mutaciones,
+revalidación UserInfo, auditoría y códigos HTTP. `TokenCipher` (AES-256-GCM + HKDF + AAD) está en
+`neosdk-core` para cifrar los tokens en el almacén propio.
+
+## 2. App nativa con NeoID opcional (patrón NeoLists)
+
+```rust
+use neosdk::neoid::{ClientAuth, HttpClientConfig, NeoIdClient, NeoIdConfig};
+
+// La app Android (Custom Tabs) genera PKCE/state/nonce y abre el navegador del sistema.
+// Envía code + code_verifier al backend; nunca hay client_secret en la app.
+
+// En el backend Rust (cliente público, sin secreto):
+let client = NeoIdClient::discover(
+    NeoIdConfig::new(
+        "https://id.home.arpa",
+        "neolist-native",
+        ClientAuth::Public,
+        "http://127.0.0.1:8765/callback",
+    )
+    .with_native_redirects()
+    .with_http(HttpClientConfig {
+        allow_loopback_http: true, // solo para el issuer loopback de pruebas
+        ..HttpClientConfig::default()
+    }),
+).await?;
+
+let login = client.exchange_code(&code, &redirect_uri, &verifier, &expected_nonce).await?;
+link_local_user(login.identity, &login.tokens).await?;
+// La sesión local (JWT/refresh de la app) no la gestiona NeoID ni NeoSDK.
+
+// Si el backend recibe solo un id_token ya emitido:
+let identity = client.validate_id_token(&id_token, Some(&expected_nonce)).await?;
+```
+
+Si NeoID no está configurado, esta ruta no existe y la app funciona con su identidad local.
+El backend debe fijar `with_expected_organization` o validar la organización antes de enlazar.
+
+## 3. Comprobar capacidades no soportadas
+
+```rust
+use neosdk::{SdkError};
+use neosdk::neoid::NeoIdClient;
+
+match NeoIdClient::client_credentials() {
+    Err(SdkError::Unsupported { capability }) => {
+        // NeoID 0.x no ofrece client_credentials; usar token delegado de usuario.
+        eprintln!("unsupported: {capability}");
+    }
+    _ => unreachable!(),
+}
+```
+
+## 4. Cliente HTTP genérico
+
+```rust
+use neosdk::http::{HttpClient, HttpClientConfig, HttpMethod};
+use url::Url;
+
+let http = HttpClient::new(HttpClientConfig::default())?;
+let response = http
+    .request(HttpMethod::Get, Url::parse("https://server.home.arpa/v1/meta")?)
+    .correlation_id("req-123")
+    .send()
+    .await?;
+let value: serde_json::Value = response.json()?;
+```
+
+Reintentos acotados solo para `GET`/`HEAD`, límite de cuerpo, TLS estricto y errores
+`problem+json` tipados. El cliente de NeoServer que envolverá esta base llegará en F3.
+
+## 5. Fixtures de conformidad
+
+```bash
+cargo run -q -p neosdk-conformance -- fixtures
+```
+
+Ejecuta los vectores neutrales de `fixtures/oidc`, `fixtures/neoid` y `fixtures/http` contra la
+implementación Rust. Los futuros adaptadores TypeScript/Kotlin deben ejecutar los mismos ficheros.

@@ -1,0 +1,15 @@
+/target/
+**/target/
+.env
+.env.*
+!.env.example
+deploy/secrets/
+*.key
+*.pem
+*.p12
+*.pfx
+neohub.toml
+neoid.toml
+node_modules/
+dist/
+.DS_Store

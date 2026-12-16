@@ -1,0 +1,11 @@
+# Allowed internal dependencies between NeoSDK crates.
+#
+# `cargo xtask check-arch` compares this file with each crate manifest and
+# fails on an undeclared edge. Keep it in sync with docs/architecture/modules.md.
+
+[modules]
+neosdk-core = []
+neosdk-http = ["neosdk-core"]
+neosdk-oidc = ["neosdk-core", "neosdk-http"]
+neosdk-neoid = ["neosdk-core", "neosdk-oidc"]
+neosdk = ["neosdk-core", "neosdk-http", "neosdk-oidc", "neosdk-neoid"]

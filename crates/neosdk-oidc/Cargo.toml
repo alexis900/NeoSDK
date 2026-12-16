@@ -1,0 +1,23 @@
+[package]
+name = "neosdk-oidc"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+jsonwebtoken.workspace = true
+neosdk-core.workspace = true
+neosdk-http.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+url.workspace = true
+
+[dev-dependencies]
+axum.workspace = true
+base64.workspace = true
+tokio.workspace = true
+
+[lints]
+workspace = true

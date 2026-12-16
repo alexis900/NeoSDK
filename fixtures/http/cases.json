@@ -1,0 +1,104 @@
+{
+  "url_cases": [
+    {
+      "kind": "issuer",
+      "value": "https://id.example.test/",
+      "allow_loopback_http": false,
+      "expected": "ok",
+      "expected_value": "https://id.example.test"
+    },
+    {
+      "kind": "issuer",
+      "value": "http://id.example.test",
+      "allow_loopback_http": false,
+      "expected": "error"
+    },
+    {
+      "kind": "issuer",
+      "value": "http://127.0.0.1:8080/",
+      "allow_loopback_http": true,
+      "expected": "ok",
+      "expected_value": "http://127.0.0.1:8080"
+    },
+    {
+      "kind": "issuer",
+      "value": "http://127.0.0.1:8080",
+      "allow_loopback_http": false,
+      "expected": "error"
+    },
+    {
+      "kind": "issuer",
+      "value": "https://user:pass@id.example.test",
+      "allow_loopback_http": false,
+      "expected": "error"
+    },
+    {
+      "kind": "redirect",
+      "value": "https://app.example.test/cb",
+      "allow_loopback_http": false,
+      "allow_custom": false,
+      "expected": "ok"
+    },
+    {
+      "kind": "redirect",
+      "value": "http://127.0.0.1:8765/cb",
+      "allow_loopback_http": false,
+      "allow_custom": false,
+      "expected": "error"
+    },
+    {
+      "kind": "redirect",
+      "value": "http://127.0.0.1:8765/cb",
+      "allow_loopback_http": true,
+      "allow_custom": false,
+      "expected": "ok"
+    },
+    {
+      "kind": "redirect",
+      "value": "neosdk://callback",
+      "allow_loopback_http": false,
+      "allow_custom": true,
+      "expected": "ok"
+    },
+    {
+      "kind": "redirect",
+      "value": "neosdk://callback",
+      "allow_loopback_http": false,
+      "allow_custom": false,
+      "expected": "error"
+    },
+    {
+      "kind": "redirect",
+      "value": "https://app.example.test/cb#frag",
+      "allow_loopback_http": false,
+      "allow_custom": false,
+      "expected": "error"
+    }
+  ],
+  "problem_cases": [
+    {
+      "name": "rfc_problem_with_extension",
+      "json": {
+        "type": "urn:neohub:forbidden",
+        "title": "Forbidden",
+        "status": 403,
+        "detail": "missing permission",
+        "required_permission": "neohub.app.read"
+      },
+      "expected": {
+        "type": "urn:neohub:forbidden",
+        "title": "Forbidden",
+        "status": 403,
+        "detail": "missing permission",
+        "required_permission": "neohub.app.read"
+      }
+    }
+  ],
+  "retry_cases": [
+    {"method": "GET", "attempt": 0, "status": 503, "transport_retryable": false, "expected": true},
+    {"method": "POST", "attempt": 0, "status": 503, "transport_retryable": true, "expected": false},
+    {"method": "GET", "attempt": 2, "status": 503, "transport_retryable": false, "expected": false},
+    {"method": "GET", "attempt": 0, "status": 400, "transport_retryable": false, "expected": false},
+    {"method": "HEAD", "attempt": 1, "status": null, "transport_retryable": true, "expected": true}
+  ]
+}

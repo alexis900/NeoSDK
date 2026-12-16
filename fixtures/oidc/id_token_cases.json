@@ -1,0 +1,43 @@
+{
+  "expected_nonce": "expected-nonce",
+  "base_claims": {
+    "iss": "${issuer}",
+    "sub": "subject-conformance",
+    "aud": "${client_id}",
+    "nonce": "expected-nonce",
+    "auth_time": "${now}",
+    "amr": ["pwd"],
+    "aal": 2,
+    "acr": "urn:neoid:aal2",
+    "org": "homelab",
+    "org_id": "0190f2f4-0000-7000-8000-000000000002",
+    "permissions": ["neohub.app.read"],
+    "name": "Ada",
+    "email": "ada@example.test"
+  },
+  "cases": [
+    {"name": "valid", "expected": "ok"},
+    {
+      "name": "wrong_nonce",
+      "overrides": {"nonce": "wrong-nonce"},
+      "expected": "invalid_nonce"
+    },
+    {"name": "wrong_audience", "overrides": {"aud": "other-client"}, "expected": "invalid_token"},
+    {"name": "wrong_issuer", "overrides": {"iss": "https://evil.example"}, "expected": "invalid_token"},
+    {"name": "expired", "overrides": {"exp_offset": -3600}, "expected": "invalid_token"},
+    {"name": "future_iat", "overrides": {"iat_offset": 3600}, "expected": "invalid_token"},
+    {"name": "bad_signature", "sign": "mutate", "expected": "invalid_token"},
+    {
+      "name": "hs256",
+      "header": {"alg": "HS256", "kid": "test-kid-1"},
+      "sign": "hs256",
+      "expected": "invalid_token"
+    },
+    {
+      "name": "unknown_kid",
+      "header": {"kid": "unknown-kid"},
+      "expected": "invalid_token"
+    },
+    {"name": "missing_nonce", "omit": ["nonce"], "expected": "invalid_nonce"}
+  ]
+}

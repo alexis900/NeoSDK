@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="NeoSDK">
+  <rect width="64" height="64" rx="16" fill="#1f5fa8"/>
+  <g fill="none" stroke="#ffffff" stroke-width="5" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M18 46V18l28 28V18"/>
+  </g>
+  <circle cx="18" cy="18" r="4.5" fill="#ffffff"/>
+  <circle cx="46" cy="46" r="4.5" fill="#ffffff"/>
+  <circle cx="18" cy="46" r="4.5" fill="#ffffff"/>
+</svg>

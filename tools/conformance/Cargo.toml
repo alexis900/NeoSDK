@@ -1,0 +1,21 @@
+[package]
+name = "neosdk-conformance"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+axum.workspace = true
+jsonwebtoken.workspace = true
+neosdk-core.workspace = true
+neosdk-http.workspace = true
+neosdk-neoid.workspace = true
+neosdk-oidc.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+
+[lints]
+workspace = true

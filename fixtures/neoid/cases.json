@@ -1,0 +1,109 @@
+{
+  "scope_cases": [
+    {
+      "name": "base_and_application_permissions",
+      "application_permissions": ["neohub.app.read", "neohub.app.read", "neohub.app.manage"],
+      "organization": "homelab",
+      "expected_scopes": [
+        "openid",
+        "profile",
+        "email",
+        "offline_access",
+        "neohub.app.read",
+        "neohub.app.manage"
+      ],
+      "expected_organization_param": "homelab"
+    }
+  ],
+  "identity_cases": [
+    {
+      "name": "claims_and_userinfo",
+      "claims": {
+        "iss": "https://id.example.test",
+        "sub": "0190f2f4-0000-7000-8000-000000000001",
+        "aud": "neohub",
+        "exp": 2000,
+        "iat": 1000,
+        "nonce": "n",
+        "auth_time": 900,
+        "amr": ["pwd", "totp"],
+        "aal": 2,
+        "acr": "urn:neoid:aal2",
+        "sid": "sid-1",
+        "org": "homelab",
+        "org_id": "0190f2f4-0000-7000-8000-000000000002",
+        "name": "Ada",
+        "email": "ada@example.test"
+      },
+      "userinfo": {
+        "sub": "0190f2f4-0000-7000-8000-000000000001",
+        "name": "Ada",
+        "email": "ada@example.test",
+        "org": "homelab",
+        "org_id": "0190f2f4-0000-7000-8000-000000000002",
+        "permissions": ["neohub.app.read", "neohub.app.manage"]
+      },
+      "expected": {
+        "subject": "0190f2f4-0000-7000-8000-000000000001",
+        "org_slug": "homelab",
+        "org_id": "0190f2f4-0000-7000-8000-000000000002",
+        "permissions": ["neohub.app.read", "neohub.app.manage"],
+        "aal": 2,
+        "amr": ["pwd", "totp"],
+        "auth_time": 900,
+        "sid": "sid-1",
+        "name": "Ada",
+        "email": "ada@example.test"
+      }
+    },
+    {
+      "name": "claims_only_with_acr",
+      "claims": {
+        "iss": "https://id.example.test",
+        "sub": "subject-2",
+        "aud": "neohub",
+        "exp": 2000,
+        "iat": 1000,
+        "acr": "urn:neoid:aal2",
+        "org": "homelab",
+        "org_id": "0190f2f4-0000-7000-8000-000000000002"
+      },
+      "expected": {
+        "subject": "subject-2",
+        "org_slug": "homelab",
+        "org_id": "0190f2f4-0000-7000-8000-000000000002",
+        "permissions": [],
+        "aal": 2,
+        "amr": [],
+        "name": null,
+        "email": null
+      }
+    },
+    {
+      "name": "organization_scope_mismatch",
+      "expected_org_id": "0190f2f4-0000-7000-8000-000000000099",
+      "claims": {
+        "iss": "https://id.example.test",
+        "sub": "subject-3",
+        "aud": "neohub",
+        "exp": 2000,
+        "iat": 1000,
+        "org": "homelab",
+        "org_id": "0190f2f4-0000-7000-8000-000000000002"
+      },
+      "expected_error": "organization_scope"
+    },
+    {
+      "name": "missing_org_id",
+      "claims": {
+        "iss": "https://id.example.test",
+        "sub": "subject-4",
+        "aud": "neohub",
+        "exp": 2000,
+        "iat": 1000,
+        "org": "homelab"
+      },
+      "expected_error": "protocol"
+    }
+  ]
+}
