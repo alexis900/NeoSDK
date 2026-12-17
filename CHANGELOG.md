@@ -5,6 +5,11 @@ Todos los cambios relevantes de NeoSDK se documentan aquí. El formato sigue
 
 ## [Unreleased]
 
+### Tests
+
+- Integración TLS con CA raíz personalizada válida y rechazo de certificado no confiable sin
+  reintentos (`neosdk-http`).
+
 ## [0.3.1] - 2026-12-17
 
 Auditoría de seguridad y corrección completa de hallazgos, incluidos los menores.
