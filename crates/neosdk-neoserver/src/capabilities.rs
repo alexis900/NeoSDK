@@ -57,11 +57,10 @@ impl ServerCapabilities {
     #[must_use]
     pub fn supports_api_version(&self, expected: &str) -> bool {
         self.api_version == expected
-            && (self.supported_versions.is_empty()
-                || self
-                    .supported_versions
-                    .iter()
-                    .any(|version| version == expected))
+            || self
+                .supported_versions
+                .iter()
+                .any(|version| version == expected)
     }
 
     /// Validates version negotiation and advertised capabilities/limits.
@@ -71,6 +70,15 @@ impl ServerCapabilities {
     /// Returns [`SdkError::Unsupported`] if the server does not accept the
     /// expected version and [`SdkError::Protocol`] for malformed documents.
     pub fn validate(&self, expected_version: &str) -> Result<(), SdkError> {
+        if !valid_version_token(&self.api_version) {
+            return Err(SdkError::Protocol(ProtocolError::InvalidResponse));
+        }
+        let mut versions = HashSet::new();
+        for version in &self.supported_versions {
+            if !valid_version_token(version) || !versions.insert(version.as_str()) {
+                return Err(SdkError::Protocol(ProtocolError::InvalidResponse));
+            }
+        }
         if !self.supports_api_version(expected_version) {
             return Err(SdkError::Unsupported {
                 capability: "api_version",
@@ -106,6 +114,14 @@ impl ServerCapabilities {
     }
 }
 
+fn valid_version_token(version: &str) -> bool {
+    !version.is_empty()
+        && version.len() <= 32
+        && version
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'-' | b'_'))
+}
+
 #[cfg(test)]
 mod tests {
     use neosdk_core::SdkError;
@@ -127,6 +143,24 @@ mod tests {
         assert!(document.supports("catalog", 2));
         assert!(!document.supports("catalog", 3));
         assert!(!document.supports("other", 1));
+        let compatible = ServerCapabilities {
+            api_version: "v2".to_owned(),
+            supported_versions: vec!["v1".to_owned(), "v2".to_owned()],
+            capabilities: Vec::new(),
+            limits: super::ServerLimits::default(),
+        };
+        assert!(compatible.supports_api_version("v1"));
+        compatible.validate("v1").expect("v1 advertised");
+        let duplicate_versions = ServerCapabilities {
+            api_version: "v1".to_owned(),
+            supported_versions: vec!["v1".to_owned(), "v1".to_owned()],
+            capabilities: Vec::new(),
+            limits: super::ServerLimits::default(),
+        };
+        assert!(matches!(
+            duplicate_versions.validate("v1"),
+            Err(SdkError::Protocol(_))
+        ));
         assert!(matches!(
             document.validate("v2"),
             Err(SdkError::Unsupported {

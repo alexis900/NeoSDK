@@ -135,13 +135,6 @@ pub fn identity_from_userinfo(
         return Err(SdkError::OrganizationScope);
     }
     let org_slug = normalize_slug(org_slug)?;
-    let aal = parse_aal_value(info.extra.get("aal"))?;
-    let auth_time = parse_auth_time_value(info.extra.get("auth_time"))?;
-    let assurance = Assurance {
-        aal,
-        amr: info.claim_strings("amr"),
-        auth_time,
-    };
     Ok(Principal {
         subject: neosdk_core::Subject::new(subject),
         organization: Organization {
@@ -149,8 +142,8 @@ pub fn identity_from_userinfo(
             slug: org_slug,
         },
         permissions: PermissionSet::new(info.claim_strings("permissions")),
-        assurance,
-        provider_session_id: info.claim_str("sid").map(str::to_owned),
+        assurance: Assurance::default(),
+        provider_session_id: None,
         profile: Profile {
             name: info.name.clone(),
             email: info.email.clone(),
@@ -217,19 +210,6 @@ fn checked_aal(value: i64) -> Result<i16, SdkError> {
         return Err(neosdk_core::ProtocolError::InvalidResponse.into());
     }
     i16::try_from(value).map_err(|_| neosdk_core::ProtocolError::InvalidResponse.into())
-}
-
-fn parse_auth_time_value(value: Option<&Value>) -> Result<Option<i64>, SdkError> {
-    let Some(value) = value else {
-        return Ok(None);
-    };
-    if value.is_null() {
-        return Ok(None);
-    }
-    let timestamp = value
-        .as_i64()
-        .ok_or(neosdk_core::ProtocolError::InvalidResponse)?;
-    parse_auth_time(Some(timestamp))
 }
 
 fn parse_auth_time(timestamp: Option<i64>) -> Result<Option<i64>, SdkError> {

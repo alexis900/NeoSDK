@@ -36,7 +36,7 @@ esta tabla requiere ADR y revisión de seguridad.
 | UserInfo | Revalidación según política del host; `sub`/`org`/`org_id` distintos revocan sesión; 401 revoca |
 | Revocación | Refresh con autenticación de cliente en `/oauth2/revoke`; logout local siempre, aunque el proveedor falle |
 | Errores al cliente | Códigos y descripciones genéricas; no reflejar `error_description` completo del OP ni tokens/códigos |
-| Capacidades no soportadas | `client_credentials`, introspección, device code e implicit devuelven `Unsupported` |
+| Capacidades no soportadas | `client_credentials` devuelve `Unsupported` explícito; introspección, device code e implicit no se implementan y discovery rechaza response types/grant types no soportados |
 
 ## Sesión de aplicación (primitivas `neosdk-session`)
 
@@ -46,7 +46,7 @@ esta tabla requiere ADR y revisión de seguridad.
 | Cookie producción | `__Host-` + `HttpOnly` + `Secure` + `SameSite=Lax` + `Path=/` sin `Domain` |
 | Cookie desarrollo | Nombre alternativo sin `Secure` solo si el host lo configura explícitamente |
 | CSRF | Doble envío (cookie + cabecera) comparado en tiempo constante y ligado a la sesión; `Origin` exacto en mutaciones |
-| Vida | Idle/absoluta según política del host; el SDK provee comprobación de expiración y rotación al login |
+| Vida | Idle/absoluta y rotación al login son política del host; el SDK aporta tokens, hash, cookies y CSRF |
 | Cifrado de secretos | AES-256-GCM con clave derivada HKDF-SHA-256, nonce aleatorio y AAD ligado a fila/identificador; formato versionado |
 | Almacén | El host posee tablas/esquema; el SDK no las crea ni las comparte |
 | Logout | Borrado de cookies con mismo path/atributos, revocación local y best-effort upstream |

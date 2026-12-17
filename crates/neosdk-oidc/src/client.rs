@@ -17,7 +17,7 @@ use url::Url;
 use crate::claims::IdTokenClaims;
 use crate::config::{ClientAuth, OidcConfig};
 use crate::jwks::JwksCache;
-use crate::metadata::{Endpoints, ProviderMetadata};
+use crate::metadata::{Endpoints, ProviderMetadata, discovery_url};
 use crate::types::{AuthorizationRequest, TokenSet, UserInfo};
 use crate::unix_now;
 
@@ -26,6 +26,26 @@ const MAX_ID_TOKEN_BYTES: usize = 16 * 1024;
 
 type RefreshOutcome = Result<(TokenSet, Option<IdTokenClaims>), SdkError>;
 type RefreshFlights = Arc<Mutex<HashMap<[u8; 32], Arc<OnceCell<RefreshOutcome>>>>>;
+
+struct RefreshFlightGuard {
+    key: [u8; 32],
+    cell: Arc<OnceCell<RefreshOutcome>>,
+    flights: RefreshFlights,
+}
+
+impl Drop for RefreshFlightGuard {
+    fn drop(&mut self) {
+        let mut flights = self
+            .flights
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Some(existing) = flights.get(&self.key)
+            && Arc::ptr_eq(existing, &self.cell)
+        {
+            flights.remove(&self.key);
+        }
+    }
+}
 
 /// Configured OIDC client with cached provider discovery and JWKS.
 #[derive(Clone)]
@@ -56,9 +76,9 @@ impl OidcClient {
     pub async fn discover(config: OidcConfig) -> Result<Self, SdkError> {
         let config = config.validate()?;
         let http = HttpClient::new(config.http.clone())?;
-        let discovery_url = format!("{}/.well-known/openid-configuration", config.issuer);
+        let discovery = discovery_url(&config.issuer);
         let response = http
-            .request_url(HttpMethod::Get, &discovery_url)?
+            .request_url(HttpMethod::Get, &discovery)?
             .header("accept", "application/json")
             .send()
             .await
@@ -233,30 +253,32 @@ impl OidcClient {
                 .or_insert_with(|| Arc::new(OnceCell::new()))
                 .clone()
         };
+        let _guard = RefreshFlightGuard {
+            key,
+            cell: cell.clone(),
+            flights: self.refresh_flights.clone(),
+        };
         let outcome = cell
             .get_or_init(|| self.perform_refresh(refresh_token))
             .await
             .clone();
-        {
-            let mut flights = self
-                .refresh_flights
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner);
-            if let Some(existing) = flights.get(&key)
-                && Arc::ptr_eq(existing, &cell)
-            {
-                flights.remove(&key);
-            }
-        }
         let (tokens, claims) = outcome?;
-        if let (Some(expected), Some(claims)) = (expected_nonce, claims.as_ref()) {
-            claims.validate_claims(
-                &self.config.issuer,
-                &self.config.client_id,
-                Some(expected),
-                false,
-                unix_now(),
-            )?;
+        if let Some(claims) = claims.as_ref() {
+            match expected_nonce {
+                Some(expected) => {
+                    claims.validate_claims(
+                        &self.config.issuer,
+                        &self.config.client_id,
+                        Some(expected),
+                        false,
+                        unix_now(),
+                    )?;
+                }
+                None if claims.nonce.is_some() => {
+                    return Err(ProtocolError::InvalidNonce.into());
+                }
+                None => {}
+            }
         }
         Ok((tokens, claims))
     }

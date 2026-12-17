@@ -289,19 +289,37 @@ fn validate_headers(headers: &[(String, String)]) -> Result<(), SdkError> {
 }
 
 fn validate_auth(auth: &RequestAuth) -> Result<(), SdkError> {
-    if let RequestAuth::Bearer(token) = auth {
-        let value = token.expose_secret();
-        if value.is_empty()
-            || value.len() > 16 * 1024
-            || value.bytes().any(|byte| !(0x21..=0x7e).contains(&byte))
-            || HeaderValue::from_str(&format!("Bearer {value}")).is_err()
-        {
-            return Err(ConfigError::InvalidValue {
-                field: "http.auth",
-                reason: "invalid bearer token",
+    match auth {
+        RequestAuth::Bearer(token) => {
+            let value = token.expose_secret();
+            if value.is_empty()
+                || value.len() > 16 * 1024
+                || value.bytes().any(|byte| !(0x21..=0x7e).contains(&byte))
+                || HeaderValue::from_str(&format!("Bearer {value}")).is_err()
+            {
+                return Err(ConfigError::InvalidValue {
+                    field: "http.auth",
+                    reason: "invalid bearer token",
+                }
+                .into());
             }
-            .into());
         }
+        RequestAuth::Basic { username, password } => {
+            if username.is_empty()
+                || username.len() > 256
+                || username
+                    .bytes()
+                    .any(|byte| byte == b':' || byte.is_ascii_control() || byte == b' ')
+                || password.expose_secret().len() > 4096
+            {
+                return Err(ConfigError::InvalidValue {
+                    field: "http.auth",
+                    reason: "invalid basic credentials",
+                }
+                .into());
+            }
+        }
+        RequestAuth::None => {}
     }
     Ok(())
 }

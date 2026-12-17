@@ -1,7 +1,7 @@
 //! JWKS cache with single-flight refresh on an unknown `kid`.
 
 use std::collections::HashMap;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex as StdMutex};
 use std::time::{Duration, Instant};
 
 use base64::Engine as _;
@@ -11,10 +11,11 @@ use neosdk_core::{ProtocolError, SdkError, TransportError, TransportErrorKind};
 use neosdk_http::{HttpClient, HttpMethod, RetryPolicy};
 use serde::Deserialize;
 use serde_json::Value;
-use tokio::sync::Mutex;
+use tokio::sync::Mutex as AsyncMutex;
 use url::Url;
 
 const JWKS_TTL: Duration = Duration::from_secs(300);
+const JWKS_FAILURE_COOLDOWN: Duration = Duration::from_secs(30);
 const MIN_RSA_MODULUS_BYTES: usize = 256;
 
 #[derive(Clone)]
@@ -22,11 +23,13 @@ pub(crate) struct JwksCache {
     client: HttpClient,
     url: Url,
     ttl: Duration,
-    cache: Arc<Mutex<CacheState>>,
+    state: Arc<StdMutex<CacheState>>,
+    fetch_lock: Arc<AsyncMutex<()>>,
 }
 
 struct CacheState {
     entry: Option<CacheEntry>,
+    last_failure: Option<Instant>,
 }
 
 struct CacheEntry {
@@ -59,24 +62,79 @@ impl JwksCache {
             client,
             url,
             ttl: JWKS_TTL,
-            cache: Arc::new(Mutex::new(CacheState { entry: None })),
+            state: Arc::new(StdMutex::new(CacheState {
+                entry: None,
+                last_failure: None,
+            })),
+            fetch_lock: Arc::new(AsyncMutex::new(())),
         }
     }
 
     pub(crate) async fn key(&self, kid: &str) -> Result<DecodingKey, SdkError> {
-        let mut guard = self.cache.lock().await;
-        let mut forced = false;
-        if let Some(entry) = guard.entry.as_ref()
+        if let Some(key) = self.lookup(kid)? {
+            return Ok(key);
+        }
+        let _fetch_guard = self.fetch_lock.lock().await;
+        if let Some(key) = self.lookup(kid)? {
+            return Ok(key);
+        }
+        let result = self.fetch_keys().await;
+        let mut state = self
+            .state
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        match result {
+            Ok(keys) => {
+                let forced = state
+                    .entry
+                    .as_ref()
+                    .is_some_and(|entry| entry.fetched_at.elapsed() < self.ttl);
+                let selected = keys.get(kid).cloned();
+                state.entry = Some(CacheEntry {
+                    fetched_at: Instant::now(),
+                    keys,
+                    forced_refresh: forced,
+                });
+                state.last_failure = None;
+                selected.ok_or(SdkError::Protocol(ProtocolError::InvalidToken))
+            }
+            Err(error) => {
+                if let Some(entry) = state.entry.as_mut()
+                    && entry.fetched_at.elapsed() < self.ttl
+                {
+                    entry.forced_refresh = true;
+                }
+                state.last_failure = Some(Instant::now());
+                Err(error)
+            }
+        }
+    }
+
+    fn lookup(&self, kid: &str) -> Result<Option<DecodingKey>, SdkError> {
+        let state = self
+            .state
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Some(entry) = state.entry.as_ref()
             && entry.fetched_at.elapsed() < self.ttl
         {
             if let Some(key) = entry.keys.get(kid) {
-                return Ok(key.clone());
+                return Ok(Some(key.clone()));
             }
             if entry.forced_refresh {
                 return Err(SdkError::Protocol(ProtocolError::InvalidToken));
             }
-            forced = true;
         }
+        if state
+            .last_failure
+            .is_some_and(|failed_at| failed_at.elapsed() < JWKS_FAILURE_COOLDOWN)
+        {
+            return Err(SdkError::Protocol(ProtocolError::InvalidToken));
+        }
+        Ok(None)
+    }
+
+    async fn fetch_keys(&self) -> Result<HashMap<String, DecodingKey>, SdkError> {
         let response = self
             .client
             .request_url(HttpMethod::Get, self.url.as_str())?
@@ -87,16 +145,7 @@ impl JwksCache {
         let document: JwksDocument = response
             .json()
             .map_err(|_| SdkError::Protocol(ProtocolError::InvalidJwks))?;
-        let keys = parse_keys(document)?;
-        let selected = keys.get(kid).cloned();
-        *guard = CacheState {
-            entry: Some(CacheEntry {
-                fetched_at: Instant::now(),
-                keys,
-                forced_refresh: forced,
-            }),
-        };
-        selected.ok_or(SdkError::Protocol(ProtocolError::InvalidToken))
+        parse_keys(document)
     }
 }
 
@@ -116,13 +165,17 @@ fn parse_keys(document: JwksDocument) -> Result<HashMap<String, DecodingKey>, Sd
         if key.extra.contains_key("jku") || key.extra.contains_key("x5u") {
             continue;
         }
-        if let Some(key_ops) = key.extra.get("key_ops").and_then(Value::as_array)
-            && !key_ops
-                .iter()
-                .filter_map(Value::as_str)
-                .any(|operation| operation == "verify")
-        {
-            continue;
+        if let Some(key_ops) = key.extra.get("key_ops") {
+            let valid = key_ops.as_array().is_some_and(|operations| {
+                operations
+                    .iter()
+                    .filter_map(Value::as_str)
+                    .any(|operation| operation == "verify")
+                    && operations.iter().all(Value::is_string)
+            });
+            if !valid {
+                continue;
+            }
         }
         let Some(kid) = key.kid else { continue };
         if key.kty.as_deref() != Some("RSA") {

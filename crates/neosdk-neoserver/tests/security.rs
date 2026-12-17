@@ -51,6 +51,7 @@ async fn rejects_encoded_traversal_and_whitespace_in_paths() {
     let client = client(&server);
     for path in [
         "/items/%2e%2e/admin",
+        "/items/%252e%252e/admin",
         "/items/%2E%2E/admin",
         "/items%2f..%2fadmin",
         "/items%5cadmin",
@@ -92,7 +93,7 @@ async fn rejects_reserved_and_transport_headers() {
 #[tokio::test]
 async fn rejects_malformed_bearer_tokens_without_sending() {
     let server = start().await;
-    for token in ["bad token", "bad\ntoken", "bad\tvalue", " bad"] {
+    for token in ["bad token", "bad\ntoken", "bad\tvalue", " bad", "=", "=="] {
         let client = client_with_token(&server, Some(token));
         let error = client
             .get("/item")
@@ -147,6 +148,34 @@ async fn maps_problem_status_from_http_and_allows_304() {
         .expect("304 response");
     assert_eq!(response.status(), 304);
     assert_eq!(response.etag(), Some("\"rev-1\""));
+}
+
+#[tokio::test]
+async fn clears_cached_capabilities_after_failed_renegotiation() {
+    let server = start().await;
+    let client = client(&server);
+    let capabilities = client.capabilities().await.expect("capabilities");
+    assert!(capabilities.supports("catalog", 2));
+    assert!(client.supports("catalog", 2));
+
+    server.state.set_capabilities(serde_json::json!({
+        "api_version": "v2",
+        "supported_versions": ["v2"],
+        "capabilities": [],
+        "limits": {}
+    }));
+    let error = client
+        .capabilities()
+        .await
+        .expect_err("incompatible capabilities");
+    assert!(matches!(
+        error,
+        SdkError::Unsupported {
+            capability: "api_version"
+        }
+    ));
+    assert!(client.cached_capabilities().is_none());
+    assert!(!client.supports("catalog", 2));
 }
 
 #[tokio::test]

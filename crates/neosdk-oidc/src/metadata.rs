@@ -57,6 +57,13 @@ pub(crate) struct Endpoints {
     pub end_session: Option<Url>,
 }
 
+pub(crate) fn discovery_url(issuer: &str) -> String {
+    format!(
+        "{}/.well-known/openid-configuration",
+        issuer.trim_end_matches('/')
+    )
+}
+
 impl ProviderMetadata {
     pub(crate) fn validate(
         &self,
@@ -147,6 +154,18 @@ mod tests {
             }"#,
         )
         .expect("metadata")
+    }
+
+    #[test]
+    fn discovery_url_avoids_double_slash_for_path_issuers() {
+        assert_eq!(
+            super::discovery_url("https://id.example.test/tenant/"),
+            "https://id.example.test/tenant/.well-known/openid-configuration"
+        );
+        assert_eq!(
+            super::discovery_url("https://id.example.test"),
+            "https://id.example.test/.well-known/openid-configuration"
+        );
     }
 
     #[test]

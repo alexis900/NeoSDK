@@ -34,7 +34,7 @@ impl fmt::Debug for ProblemDetails {
         formatter
             .debug_struct("ProblemDetails")
             .field("kind", &self.kind)
-            .field("title", &self.title)
+            .field("title_len", &self.title.len())
             .field("status", &self.status)
             .field("detail_len", &self.detail.as_ref().map_or(0, String::len))
             .field("instance_present", &self.instance.is_some())

@@ -34,28 +34,40 @@ Auditoría de seguridad y corrección completa de hallazgos, incluidos los menor
   CA PEM validada al construir, fallos TLS clasificados como `Tls` y no reintentados, `304`
   devuelto como respuesta, `problem+json` insensible a mayúsculas/parámetros con estado HTTP real,
   `Retry-After` con fecha HTTP y techo de 60 s (sin reintentar si el servidor pide más), jitter
-  acotado, cabeceras y bearer validados, y dependencias no usadas eliminadas.
+  acotado incluso en el techo, cabeceras y bearer/basic validados, y dependencias no usadas
+  eliminadas.
 - `neosdk-core`: esquemas nativos peligrosos y comodines rechazados en redirects; `parse_issuer`
   conserva rutas; `SecretString`/`constant_time_eq` en tiempo constante; zeroización de clave
   derivada y plaintext; `ProblemDetails` con valores por defecto RFC y `Debug` redactado;
   `Profile`/`IdTokenClaims` con `Debug` sin PII.
-- `neosdk-oidc`: `nonce` obligatorio en autorización aunque el host pase `None`; `redirect_uri`
-  exacto en canje; JWKS con refresco único por ventana, sin carreras, rechazo de `kid` duplicado,
-  RSA <2048 bits y `key_ops` incompatible; validación de `nbf`, `azp`, `sub`, cabeceras JWT y
-  tamaño del ID token; errores del proveedor saneados sin `ProblemDetails` ni `error_description`;
-  taxonomía de refresh coherente (`TokenRejected`/`Transport`).
-- `neosdk-neoid`: assurance solo desde el ID token validado, `aal`/`auth_time`/slug validados y
-  pareja `org`/`org_id` coherente; UserInfo no eleva assurance.
+- `neosdk-oidc`: `nonce` obligatorio en autorización aunque el host pase `None` y comparado en
+  tiempo constante; en refresh se rechaza un `nonce` inesperado si no hay `expected_nonce`;
+  `redirect_uri` exacto en canje; JWKS con refresco único por ventana, sin carreras ni bloqueo de
+  lecturas durante I/O, cooldown tras fallo, rechazo de `kid` duplicado, RSA <2048 bits y
+  `key_ops` incompatible; `nbf` deserializado y validado, `azp`/`sub`/cabeceras JWT/tamaño del ID
+  token; single-flight con limpieza RAII ante cancelación; `client_id` sin `:`; `Debug` de
+  configuración sin valores de parámetros extra; discovery sin doble barra con issuer de ruta;
+  errores del proveedor saneados sin `ProblemDetails` ni `error_description`; taxonomía de
+  refresh coherente (`TokenRejected`/`Transport`).
+- `neosdk-neoid`: assurance solo desde el ID token validado (`identity_from_userinfo` devuelve
+  assurance neutra y sin `sid`), `aal`/`auth_time`/slug validados y pareja `org`/`org_id`
+  coherente; UserInfo no eleva assurance; `offline_access` por defecto solo en confidenciales y
+  activable en públicos con `with_offline_access(true)`.
 - `neosdk-session`: CSRF comparado en tiempo constante, cookies estrictamente RFC 6265,
   `cookie_value` fail-closed ante duplicados/comillas y `Origin: null` rechazado.
-- `neosdk-neoserver`: versión de API comprobada en errores, cabeceras reservadas ampliadas,
-  bearer y rutas con traversal percent-encoded rechazados, `next_cursor` validado, límites del
-  servidor aplicados y capabilities sin duplicados/controles.
+- `neosdk-neoserver`: versión de API comprobada en errores y negociación de
+  `supported_versions` corregida, caché invalidada tras fallo de negociación, cabeceras
+  reservadas ampliadas, bearer (incluido relleno `=` solo) y rutas con traversal percent-encoded
+  simple o doble rechazados, `next_cursor` validado, límites del servidor aplicados y
+  capabilities sin duplicados/controles.
 - Ejemplos sin impresión de secretos, loopback explícito por entorno y límite/versión correctos;
   `xtask check-arch` inspecciona todas las tablas de dependencias; conformance rechaza directorios
-  de fixtures inválidos.
-- Documentación alineada con la API real (sin reloj inyectable ni `expires_at`/`SecretCipher`;
-  single-flight y JWKS implementados; tag de consumidores `v0.3.1`).
+  de fixtures inválidos; CI/release usan `--locked`, acciones fijadas por SHA y verificación de
+  tag/versión/ascendencia con notas extraídas del CHANGELOG.
+- Documentación y estado del repositorio alineados con la API real (sin reloj inyectable,
+  `expires_at`, `SecretCipher`, `tracing` ni promesas de vida/expiración del SDK; single-flight y
+  JWKS implementados; `supported_versions` y `non_exhaustive` precisados; tag de consumidores
+  `v0.3.1`).
 
 ## [0.3.0] - 2026-12-17
 

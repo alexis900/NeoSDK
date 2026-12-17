@@ -24,7 +24,7 @@ No se ha modificado ninguno de ellos.
   deslizante/absoluta, CSRF y login con `neoid_organization`.
 - **Detalles valiosos para el contrato común:** fija `organization_id` estable como fuente de
   verdad frente al slug (que es solo pista de autorización); distingue permisos `neodns.*`;
-  incluye `SecretCipher` propio y manejo de errores OIDC con mensajes descriptivos.
+  incluye `TokenCipher` propio y manejo de errores OIDC con mensajes descriptivos.
 - **Reutilizable:** todo el protocolo OIDC/NeoID, cifrado de secretos, cookies y CSRF. Su
   autorización de recursos DNS, sus tablas y su agente Bind son de NeoDNS.
 - **Observación:** una parte del código de sesión y cifrado es paralela a la de NeoStore y
@@ -90,7 +90,7 @@ No se ha modificado ninguno de ellos.
 | Cliente OIDC | Manual (`reqwest` + `jsonwebtoken`) | `openidconnect` + discovery | Manual (`reqwest` + `jsonwebtoken`) | Manual (`reqwest` + `jsonwebtoken`), opcional |
 | PKCE/`state`/`nonce` | Propio | `openidconnect` | Propio/limitado | App Android genera, backend canjea/valida |
 | JWKS | Caché propia con refresco por `kid` | Gestión de `openidconnect` | Caché propia | Caché propia |
-| Cifrado de tokens/secretos | AES-256-GCM + HKDF + AAD por fila | `SecretCipher` propio | AES-256-GCM con prefijo v1 y clave derivada SHA-256 | `id_token` en claro en PostgreSQL; tokens locales en Tink/Keystore |
+| Cifrado de tokens/secretos | AES-256-GCM + HKDF + AAD por fila | `TokenCipher` propio | AES-256-GCM con prefijo v1 y clave derivada SHA-256 | `id_token` en claro en PostgreSQL; tokens locales en Tink/Keystore |
 | Sesión/CSRF | Cookie opaca + hash + CSRF doble envío | Cookie opaca + hash + CSRF | Cookie HMAC + hash + CSRF HMAC | JWT propio + refresh rotatorio por dispositivo; sin cookie de sesión |
 | Logout/revocación | Refresh revoke + `end_session_endpoint` | Endpoint de logout | ID token guardado; sin flujo equivalente completo | Revoca dispositivo local + intento de logout upstream |
 | Cliente HTTP/errores | `problem+json` propio | `AuthError` propio | `AuthError`/`ApiError` propios | `NeoIdError`/`AuthError` propios |

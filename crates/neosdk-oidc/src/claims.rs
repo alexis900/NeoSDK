@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 use std::fmt;
 
-use neosdk_core::{ProtocolError, SdkError, SecretString};
+use neosdk_core::{ProtocolError, SdkError, SecretString, constant_time_eq};
 use serde::Deserialize;
 use serde_json::Value;
 
@@ -28,7 +28,7 @@ pub struct IdTokenClaims {
     #[serde(rename = "iat")]
     pub issued_at: i64,
     /// Not-before timestamp (`nbf`), when present.
-    #[serde(default)]
+    #[serde(rename = "nbf", default)]
     pub not_before: Option<i64>,
     /// Nonce (`nonce`).
     #[serde(default)]
@@ -132,13 +132,14 @@ impl IdTokenClaims {
                 .filter(|nonce| !nonce.is_empty())
                 .ok_or(SdkError::Protocol(ProtocolError::InvalidNonce))?;
             match self.nonce.as_deref() {
-                Some(nonce) if nonce == expected.expose_secret() => {}
+                Some(nonce)
+                    if constant_time_eq(nonce.as_bytes(), expected.expose_secret().as_bytes()) => {}
                 _ => return Err(SdkError::Protocol(ProtocolError::InvalidNonce)),
             }
         } else if let Some(expected) = expected_nonce
             && !expected.is_empty()
             && let Some(nonce) = self.nonce.as_deref()
-            && nonce != expected.expose_secret()
+            && !constant_time_eq(nonce.as_bytes(), expected.expose_secret().as_bytes())
         {
             return Err(SdkError::Protocol(ProtocolError::InvalidNonce));
         }
@@ -316,6 +317,35 @@ mod tests {
                 1000,
             )
             .expect("multiple aud with matching azp");
+    }
+
+    #[test]
+    fn deserializes_and_rejects_future_nbf() {
+        let claims: IdTokenClaims = serde_json::from_str(
+            r#"{"iss":"https://id.example.test","sub":"s","aud":"app","exp":1200,"iat":1000,"nbf":1100,"nonce":"nonce-1"}"#,
+        )
+        .expect("claims");
+        assert_eq!(claims.not_before, Some(1100));
+        assert!(
+            claims
+                .validate_claims(
+                    "https://id.example.test",
+                    "app",
+                    Some(&SecretString::new("nonce-1")),
+                    true,
+                    1000
+                )
+                .is_err()
+        );
+        claims
+            .validate_claims(
+                "https://id.example.test",
+                "app",
+                Some(&SecretString::new("nonce-1")),
+                true,
+                1050,
+            )
+            .expect("nbf within skew");
     }
 
     #[test]

@@ -81,13 +81,27 @@ impl NeoServerClient {
     /// Returns configuration, transport, API, protocol or
     /// [`SdkError::Unsupported`] for an incompatible API version.
     pub async fn capabilities(&self) -> Result<ServerCapabilities, SdkError> {
-        let response = self.get("/capabilities").send().await?;
-        let capabilities: ServerCapabilities = response.json()?;
-        capabilities.validate(&self.config.api_version)?;
-        if let Ok(mut cached) = self.capabilities.write() {
-            *cached = Some(capabilities.clone());
+        let result = async {
+            let response = self.get("/capabilities").send().await?;
+            let capabilities: ServerCapabilities = response.json()?;
+            capabilities.validate(&self.config.api_version)?;
+            Ok::<_, SdkError>(capabilities)
         }
-        Ok(capabilities)
+        .await;
+        match result {
+            Ok(capabilities) => {
+                if let Ok(mut cached) = self.capabilities.write() {
+                    *cached = Some(capabilities.clone());
+                }
+                Ok(capabilities)
+            }
+            Err(error) => {
+                if let Ok(mut cached) = self.capabilities.write() {
+                    *cached = None;
+                }
+                Err(error)
+            }
+        }
     }
 
     /// Returns the last successful capabilities document without network I/O.
@@ -243,7 +257,7 @@ impl NeoServerClient {
 }
 
 fn valid_bearer_token(value: &str) -> bool {
-    if value.is_empty() || value.len() > 16 * 1024 {
+    if value.is_empty() || value.len() > 16 * 1024 || value.starts_with('=') {
         return false;
     }
     let mut padding = false;
@@ -261,21 +275,33 @@ fn valid_bearer_token(value: &str) -> bool {
 }
 
 fn contains_encoded_path_delimiter(path: &str) -> bool {
-    let bytes = path.as_bytes();
-    let mut index = 0;
-    while index + 2 < bytes.len() {
-        if bytes[index] == b'%'
-            && let (Some(high), Some(low)) =
-                (hex_value(bytes[index + 1]), hex_value(bytes[index + 2]))
-        {
-            let decoded = (high << 4) | low;
-            if matches!(decoded, b'.' | b'/' | b'\\') || decoded <= 0x20 || decoded == 0x7f {
-                return true;
+    let mut current = path.as_bytes().to_vec();
+    for _ in 0..2 {
+        let mut decoded = Vec::with_capacity(current.len());
+        let mut changed = false;
+        let mut index = 0;
+        while index < current.len() {
+            if current[index] == b'%'
+                && index + 2 < current.len()
+                && let (Some(high), Some(low)) =
+                    (hex_value(current[index + 1]), hex_value(current[index + 2]))
+            {
+                let byte = (high << 4) | low;
+                if matches!(byte, b'.' | b'/' | b'\\' | b'%') || byte <= 0x20 || byte == 0x7f {
+                    return true;
+                }
+                decoded.push(byte);
+                changed = true;
+                index += 3;
+                continue;
             }
-            index += 3;
-            continue;
+            decoded.push(current[index]);
+            index += 1;
         }
-        index += 1;
+        if !changed {
+            break;
+        }
+        current = decoded;
     }
     false
 }

@@ -41,8 +41,8 @@ NeoSDK/
 │   └── conformance/           # ejecutor Rust de fixtures y arnés de OP simulado
 │
 ├── examples/
-│   ├── axum-confidential/     # backend con sesión de aplicación y PKCE
-│   ├── native-public-pkce/    # app/backend que canjea con verifier (sin secreto)
+│   ├── confidential-backend/  # backend confidencial con PKCE
+│   ├── public-native-backend/ # flujo nativo público/backend que canjea con verifier
 │   └── neoserver-client/      # cliente opcional con capabilities/errores
 │
 ├── docs/
@@ -69,9 +69,9 @@ NeoSDK/
 │       └── logo-wide.svg
 │
 └── .github/
-    ├── workflows/ci.yml       # fmt, clippy, test, conformance, deny, docs, release (F1)
-    ├── ISSUE_TEMPLATE/        # issue con objetivo/criterios de aceptación
-    └── pull_request_template.md
+    └── workflows/
+        ├── ci.yml             # fmt, clippy, test, conformance, deny y docs
+        └── release.yml        # verificación y release de tags vX.Y.Z
 ```
 
 No se crean directorios vacíos artificiales ni capas que no tengan un responsable claro. F1 ya

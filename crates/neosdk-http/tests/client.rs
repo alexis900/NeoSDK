@@ -475,6 +475,14 @@ async fn rejects_invalid_headers_auth_and_ca_but_validates_marker_pem() {
         .await
         .expect_err("invalid bearer");
     assert!(matches!(error, SdkError::Configuration(_)));
+    let error = client
+        .request_url(HttpMethod::Get, &format!("{base}/json"))
+        .expect("request")
+        .basic_auth("bad:user", &neosdk_core::SecretString::new("secret"))
+        .send()
+        .await
+        .expect_err("invalid basic username");
+    assert!(matches!(error, SdkError::Configuration(_)));
 
     let mut bad_ca = config();
     bad_ca.additional_root_ca_pem =

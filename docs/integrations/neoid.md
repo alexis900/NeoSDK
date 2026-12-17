@@ -19,7 +19,7 @@ Cada aplicación se registra en NeoID con su `slug` inmutable y su cliente OAuth
 | PKCE | Obligatorio S256 | Obligatorio S256 |
 | Redirect URI | Exacta: callback HTTPS del servicio | Loopback (`http://127.0.0.1:{puerto}/...`) o esquema privado registrado; nunca comodines |
 | Post-logout URI | Exacta: raíz o ruta del servicio | La registrada por la app |
-| Scopes | `openid profile email offline_access` + permisos de aplicación (`<app>.*`) | `openid profile email` (y `offline_access` solo con `with_offline_access(true)`) |
+| Scopes | `openid profile email offline_access` por defecto + permisos de aplicación (formato `<app>.*`) | `openid profile email` (`offline_access` solo con `with_offline_access(true)`) |
 | Organización | `neoid_organization` como pista; `org_id` estable como verdad | Igual |
 
 NeoSDK valida la configuración al construir el cliente y falla rápido si `issuer`, `redirect_uri`,
@@ -83,8 +83,10 @@ Puntos clave:
 - **Access token:** vida por defecto 600 s; el SDK expone `expires_in` y el host calcula
   `expires_at` y renueva con margen configurable (por ejemplo 60 s) antes de usarlo.
 - **ID token:** se valida al canjear y al recibir uno nuevo en refresh. En refresh el `nonce`
-  puede no venir; si viene, debe coincidir con el original y el host conserva el nonce de la
-  sesión si quiere exigirlo.
+  puede no venir; si viene, debe coincidir con el original. Si el host no aporta el nonce
+  esperado, un ID token de refresh que contenga `nonce` se rechaza fail-closed. Un refresh sin
+  `id_token` degrada la assurance a neutra (`identity_from_userinfo`); el host conserva la
+  assurance previa si su política de step-up lo requiere.
 - **UserInfo:** se usa para obtener permisos/membresía vigentes y detectar revocación; no se usa
   el access token contra APIs de negocio de NeoID (esas exigen cookie de sesión/membresía).
 - **Tokens en memoria/servidor:** `TokenSet` usa `SecretString`; el host cifra los tokens en su
@@ -123,7 +125,9 @@ Revalidación y vida de sesión son política del host, pero el SDK debe facilit
 Estado actual de NeoID:
 
 - **No** hay `client_credentials`, introspección de tokens, tokens de servicio ni device code en
-  0.x; el perfil OIDC lo declara fuera de alcance.
+  0.x; el perfil OIDC lo declara fuera de alcance y el SDK solo expone `client_credentials()` como
+  `Unsupported` explícito; el resto no se implementa y discovery rechaza response/grant types no
+  soportados.
 - El flujo soportado es delegado de usuario (Authorization Code + PKCE) y refresh.
 - La rotación de clientes y su deshabilitación no tienen aún API (NeoID #205); se opera con
   cliente nuevo + SQL documentado en NeoHub.

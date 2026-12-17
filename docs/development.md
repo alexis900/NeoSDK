@@ -83,7 +83,7 @@ Antes de llamar a un cambio terminado se ejecuta todo lo aplicable y se muestra 
 
 ## CI/CD
 
-Etapas previstas en `.github/workflows/ci.yml` (se creará en F1):
+Etapas de `.github/workflows/ci.yml` y `.github/workflows/release.yml` (existentes):
 
 1. Checkout con credenciales mínimas y acciones fijadas por SHA.
 2. `cargo fmt --all --check`.

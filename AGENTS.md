@@ -6,9 +6,8 @@ un proveedor de identidad, un gateway, un motor de sincronización ni una biblio
 
 ## Estado
 
-Fase 0 — diseño fundacional. El repositorio solo contiene documentación y ADRs; no hay código,
-`Cargo.toml`, CI ni paquetes publicados. No se empieza a implementar hasta validar el diseño.
-
+F1–F3 implementados y auditados en `0.3.1`: workspace Rust con `core`, `http`, `oidc`, `neoid`,
+`session`, `neoserver` y fachada `neosdk`, fixtures/conformance, ejemplos, `xtask` y CI/release.
 El alcance y las decisiones están en [docs/purpose.md](docs/purpose.md) y [docs/adr/](docs/adr/).
 
 ## Reglas permanentes
@@ -24,9 +23,8 @@ El alcance y las decisiones están en [docs/purpose.md](docs/purpose.md) y [docs
 5. **Aplicaciones autónomas.** Cada aplicación conserva su dominio, persistencia, UI y política
    de sesión/datos. NeoServer y NeoID son opcionales según el producto (NeoReader y NeoLists).
 6. **Fronteras de módulos.** La dirección de dependencias de
-   [docs/architecture/modules.md](docs/architecture/modules.md) se verifica con `xtask
-   check-arch` cuando exista el workspace. Una arista nueva exige actualizar la allowlist y, si
-   es estructural, un ADR.
+   [docs/architecture/modules.md](docs/architecture/modules.md) se verifica con `cargo xtask
+   check-arch`. Una arista nueva exige actualizar la allowlist y, si es estructural, un ADR.
 7. **Reutilización demostrada.** Una capacidad entra en el SDK si la usan al menos dos
    consumidores reales con el mismo contrato, o si es una primitiva de seguridad aislada. No se
    abstrae dominio de una sola aplicación (sync de NeoLists, catálogo de NeoStore, etc.).
@@ -47,22 +45,22 @@ El alcance y las decisiones están en [docs/purpose.md](docs/purpose.md) y [docs
     refactorízalo o divídelo antes de llegar al umbral. `cargo xtask check-lines` lo verifica en
     local y en CI.
 
-## Verificación (cuando exista código, F1+)
+## Verificación
 
 ```bash
 cargo fmt --all --check
 cargo clippy --workspace --all-targets --all-features -- -D warnings
 cargo test --workspace --all-features
-cargo run -p xtask -- check-arch
-cargo run -p xtask -- check-lines
+cargo run -p neosdk-conformance -- fixtures
+cargo run -p xtask -- check
 cargo deny check
-cargo doc --workspace --no-deps
+RUSTDOCFLAGS="-D warnings" cargo doc --workspace --all-features --no-deps
 ```
 
 Los tests que requieran PostgreSQL se marcan `#[ignore]` y se ejecutan con `TEST_DATABASE_URL`.
 El SDK en sí no debe necesitar base de datos ni red externa para sus tests.
 
-## Mapa previsto
+## Mapa
 
 - `crates/neosdk-core`, `neosdk-http`, `neosdk-oidc`, `neosdk-neoid`, `neosdk-session`,
   `neosdk-neoserver`, fachada `neosdk`.

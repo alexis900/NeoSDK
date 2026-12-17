@@ -52,11 +52,11 @@ Los problemas concretos que ataca son:
 | Responsabilidad | Qué aporta | Qué no hace |
 |---|---|---|
 | Integración con NeoID | Construcción de URLs de autorización, PKCE S256, canje de código, validación de ID token, JWKS con caché/refresco, UserInfo, refresh rotatorio, revocación y logout | No emite identidades, no crea usuarios/roles, no decide autorización de negocio |
-| Primitivas de sesión de aplicación | Generación de tokens opacos, hash, cookies helper, CSRF de doble envío, cifrado de secretos, comprobación de vida/expiración | No impone esquema SQL ni propiedad de tablas; la app posee su store |
+| Primitivas de sesión de aplicación | Generación de tokens opacos, hash, cookies helper, CSRF de doble envío y cifrado de secretos (`TokenCipher`); la comprobación de vida/expiración es política del host | No impone esquema SQL ni propiedad de tablas; la app posee su store |
 | Autorización | Lectura normalizada de claims (`sub`, `org`, `org_id`, `permissions`, `aal`, `amr`, `auth_time`) y comprobación de permiso requerido | No define el catálogo de permisos de cada aplicación ni roles propios |
 | Cliente HTTP | Builder con TLS estricto, timeouts, límites, `User-Agent`/versión, correlación, reintentos acotados e idempotentes, parseo `problem+json` | No es un proxy, no hace scraping ni sondeo de objetivos arbitrarios |
 | Configuración | Tipos validados con fallo rápido, secretos redactados, overrides explícitos del host | No lee variables globales ocultas ni escribe configuración de la app |
-| Errores y diagnóstico | Taxonomía estable, códigos, `source`, redacción en `Debug`/logs, integración opcional con `tracing` | No configura el subscriber global ni expone PII/tokens |
+| Errores y diagnóstico | Taxonomía estable, códigos, `source`, redacción en `Debug`/logs y errores tipados | No configura logging global ni expone PII/tokens |
 | Integración con NeoServer | Cliente opcional de API versionada, capacidad/versión, paginación, ETag, errores y reintentos | No obliga a usar NeoServer ni define su servidor |
 | Compatibilidad | Versión del SDK, capability negotiation, política de deprecación y tests de contrato | No garantiza compatibilidad con servicios que violen sus contratos |
 | Distribución | Paquetes/crates versionados, ejemplos y documentación de API | No es un marketplace de plugins ni un runtime de componentes |

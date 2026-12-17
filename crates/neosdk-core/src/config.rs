@@ -221,8 +221,14 @@ fn is_safe_native_scheme(scheme: &str) -> bool {
             | "jar"
             | "view-source"
             | "chrome"
+            | "chrome-extension"
             | "resource"
             | "moz-extension"
+            | "filesystem"
+            | "ws"
+            | "wss"
+            | "ftp"
+            | "gopher"
     )
 }
 

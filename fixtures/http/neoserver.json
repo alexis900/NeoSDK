@@ -132,6 +132,36 @@
       "expected_version": "v1",
       "expected_error": "protocol",
       "checks": []
+    },
+    {
+      "name": "compatible_supported_versions",
+      "document": {
+        "api_version": "v2",
+        "supported_versions": [
+          "v1",
+          "v2"
+        ],
+        "capabilities": [],
+        "limits": {}
+      },
+      "expected_version": "v1",
+      "expected_error": null,
+      "checks": []
+    },
+    {
+      "name": "duplicate_supported_versions",
+      "document": {
+        "api_version": "v1",
+        "supported_versions": [
+          "v1",
+          "v1"
+        ],
+        "capabilities": [],
+        "limits": {}
+      },
+      "expected_version": "v1",
+      "expected_error": "protocol",
+      "checks": []
     }
   ],
   "pagination_cases": [

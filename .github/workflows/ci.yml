@@ -27,24 +27,24 @@ jobs:
       - name: Format
         run: cargo fmt --all --check
       - name: Clippy
-        run: cargo clippy --workspace --all-targets --all-features -- -D warnings
+        run: cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
       - name: Tests
-        run: cargo test --workspace --all-features
+        run: cargo test --locked --workspace --all-features
       - name: Minimal feature sets
         run: |
-          cargo check -p neosdk --no-default-features
-          cargo check -p neosdk --no-default-features --features http
-          cargo check -p neosdk --no-default-features --features session
-          cargo check -p neosdk --no-default-features --features neoserver
+          cargo check --locked -p neosdk --no-default-features
+          cargo check --locked -p neosdk --no-default-features --features http
+          cargo check --locked -p neosdk --no-default-features --features session
+          cargo check --locked -p neosdk --no-default-features --features neoserver
       - name: Conformance fixtures
-        run: cargo run -q -p neosdk-conformance -- fixtures
+        run: cargo run --locked -q -p neosdk-conformance -- fixtures
       - name: Architecture
-        run: cargo run -q -p xtask -- check-arch
+        run: cargo run --locked -q -p xtask -- check-arch
       - name: File length
-        run: cargo run -q -p xtask -- check-lines
+        run: cargo run --locked -q -p xtask -- check-lines
       - name: Documentation
         env:
           RUSTDOCFLAGS: -D warnings
-        run: cargo doc --workspace --all-features --no-deps
+        run: cargo doc --locked --workspace --all-features --no-deps
       - name: Dependencies
         uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2

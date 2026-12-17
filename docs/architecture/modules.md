@@ -49,8 +49,8 @@ La lista se verifica con `cargo xtask check-arch` contra `docs/architecture/modu
 - CA adicional explícita (`ca_cert_pem`) para CA interna del homelab; nunca
   `danger_accept_invalid_certs` ni TLS inseguro.
 - Límite de tamaño de respuesta (por defecto conservador, configurable por llamada) y tiempo.
-- Cabeceras de correlación (`X-Request-Id`/`traceparent` si el host lo aporta) y soporte opcional
-  de `tracing` sin inicializar subscriber ni registrar cabeceras sensibles.
+- Cabeceras de correlación (`X-Request-Id`/`traceparent` si el host lo aporta) sin inicializar
+  subscriber ni registrar cabeceras sensibles.
 - Reintentos acotados con backoff y jitter **solo** para operaciones idempotentes y errores
   transitorios; nunca reintenta canje de código, refresh, login ni mutaciones no idempotentes.
 - Parseo de `application/problem+json` (RFC 9457) a error tipado sin volcar cuerpos completos.
@@ -81,7 +81,8 @@ La lista se verifica con `cargo xtask check-arch` contra `docs/architecture/modu
 
 - Perfil de NeoID sobre `neosdk-oidc`:
   - Configuración validada de issuer, `client_id`, redirect URI, post-logout URI, scopes base
-    (`openid profile email offline_access`) y scopes de permisos de aplicación.
+    (`openid profile email`, más `offline_access` por defecto en confidenciales o con
+    `with_offline_access(true)`) y scopes de permisos de aplicación con formato `<app>.*`.
   - `neoid_organization` como pista de autorización; `organization_id` estable como fuente de
     verdad cuando se conoce (como hace NeoDNS).
   - Claims normalizados: `sub`, `org`, `org_id`, `permissions`, `aal`, `amr`, `auth_time`, `sid`,
@@ -90,8 +91,9 @@ La lista se verifica con `cargo xtask check-arch` contra `docs/architecture/modu
   - Helpers de autorización genéricos: `has_permission`, `require_permission`,
     `ensure_organization`; el catálogo de permisos siempre pertenece a la aplicación.
   - URL de logout y revocación con `id_token_hint`/`post_logout_redirect_uri`.
-  - Capacidades no soportadas por NeoID (`client_credentials`, introspección, device code, etc.)
-    como errores `Unsupported` explícitos, no simulaciones.
+  - `client_credentials` como error `Unsupported` explícito, no simulación; introspección,
+    device code o implicit no se implementan y discovery rechaza respuestas/grant types no
+    soportados.
 - **No incluye**: crear aplicaciones/clientes, roles, usuarios, contraseñas, MFA, tablas de
   sesión, login local (NeoLists conserva su `IdentityProvider` local), avatares (solo si dos
   consumidores lo justifican; NeoLists hoy tiene su propia descarga segura).
@@ -102,9 +104,9 @@ La lista se verifica con `cargo xtask check-arch` contra `docs/architecture/modu
   cookies `__Host-<app>_session`/`__Host-<app>_csrf` en producción con `HttpOnly`, `Secure`,
   `SameSite=Lax` y atributos de borrado mediante `SessionCookieConfig`.
 - Validación de `Origin` estricta, doble envío de CSRF, `cookie_value` y `CSRF_HEADER`.
-- `SecretCipher` AES-256-GCM + HKDF-SHA-256 + AAD ligado a fila/identificador; versionado de
-  formato para rotación de clave.
-- Comprobación de idle/absoluto y helpers de expiración.
+- Cifrado de secretos delegado en `TokenCipher` de `neosdk-core` (AES-256-GCM + HKDF-SHA-256 +
+  AAD ligado a fila/identificador, formato versionado); el host gestiona la rotación de clave.
+- La expiración idle/absoluta, la rotación al login y el almacén son responsabilidad del host.
 - **No incluye**: esquema SQL, migraciones, pool de base de datos, store de sesión obligatorio,
   cookies de negocio, JWT propios de la app (NeoLists), HMAC de sesión de NeoStore.
 
@@ -158,6 +160,6 @@ No se incorpora:
 | `neosdk-neoid` | Sí | Sí | Sí | Opcional | Sí |
 | `neosdk-session` | Sí | Sí | Parcial (CSRF/cifrado; su cookie/HMAC es propia) | No (JWT propio + Tink/Keystore) | Si aplica |
 | `neosdk-http` | Sí | Sí | Sí | Sí | Sí |
-| `neosdk-neoserver` | Futuro (H7) | Futuro si aplica | Futuro si aplica | No ahora (sync propio) | Solo si usan NeoServer |
-| Sync/offline/eventos | No (H7) | No | No | No (ya resuelto en dominio) | Solo con caso de uso y ADR |
+| `neosdk-neoserver` | Sí (H7, validación) | Sí (validación) | Futuro si aplica | No ahora (sync propio) | Solo si usan NeoServer |
+| Sync/offline/eventos | No (H7 diferido) | No | No | No (ya resuelto en dominio) | Solo con caso de uso y ADR |
 | UI | NeoUI | NeoUI | NeoUI/Astro | Material 3/Compose | NeoUI o nativa |

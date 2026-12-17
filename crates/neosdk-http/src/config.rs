@@ -225,15 +225,17 @@ impl RetryPolicy {
             return Duration::ZERO;
         }
         let multiplier = 1_u32.checked_shl(attempt.min(8)).unwrap_or(256);
-        let base = self.base_delay.saturating_mul(multiplier);
+        let base = self
+            .base_delay
+            .saturating_mul(multiplier)
+            .min(self.max_delay);
         let jitter_cap_ms = u64::try_from(base.as_millis()).unwrap_or(u64::MAX) / 4;
         let jitter_ms = if jitter_cap_ms == 0 {
             0
         } else {
             rand::thread_rng().gen_range(0..=jitter_cap_ms)
         };
-        base.saturating_add(Duration::from_millis(jitter_ms))
-            .min(self.max_delay)
+        base.saturating_sub(Duration::from_millis(jitter_ms))
     }
 }
 
@@ -335,10 +337,13 @@ mod tests {
             base_delay: std::time::Duration::from_millis(5),
             max_delay: std::time::Duration::from_millis(5),
         };
+        let mut delays = std::collections::BTreeSet::new();
         for _ in 0..100 {
             let delay = policy.delay(2, None);
             assert!(delay <= policy.max_delay);
+            delays.insert(delay);
         }
+        assert!(delays.len() > 1);
         assert_eq!(
             policy.delay(0, Some(std::time::Duration::from_secs(3600))),
             std::time::Duration::from_secs(60)

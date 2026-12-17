@@ -62,6 +62,7 @@ impl NeoIdConfig {
         client_auth: ClientAuth,
         redirect_uri: impl Into<String>,
     ) -> Self {
+        let request_offline_access = !matches!(client_auth, ClientAuth::Public);
         Self {
             issuer: issuer.into(),
             client_id: client_id.into(),
@@ -71,7 +72,7 @@ impl NeoIdConfig {
             application_permissions: Vec::new(),
             organization: None,
             expected_organization_id: None,
-            request_offline_access: true,
+            request_offline_access,
             http: HttpClientConfig::default(),
             allow_loopback_redirect: false,
             allow_custom_scheme_redirect: false,
@@ -109,7 +110,10 @@ impl NeoIdConfig {
         self
     }
 
-    /// Enables or disables requesting `offline_access` (enabled by default).
+    /// Enables or disables requesting `offline_access`.
+    ///
+    /// Confidential clients request it by default; public/native clients do
+    /// not unless explicitly enabled.
     #[must_use]
     pub fn with_offline_access(mut self, enabled: bool) -> Self {
         self.request_offline_access = enabled;
@@ -276,15 +280,25 @@ mod tests {
             .to_oidc_config()
             .is_err()
         );
-        let without_offline = NeoIdConfig::new(
+        let public_default = NeoIdConfig::new(
             "https://id.example.test",
             "neohub",
             ClientAuth::Public,
             "https://hub.example.test/cb",
-        )
-        .with_offline_access(false);
-        let oidc = without_offline.to_oidc_config().expect("oidc config");
+        );
+        let oidc = public_default.to_oidc_config().expect("oidc config");
         assert!(!oidc.scopes.iter().any(|scope| scope == "offline_access"));
+        let public_explicit = public_default.with_offline_access(true);
+        let oidc = public_explicit.to_oidc_config().expect("oidc config");
+        assert!(oidc.scopes.iter().any(|scope| scope == "offline_access"));
+        let confidential = NeoIdConfig::new(
+            "https://id.example.test",
+            "neohub",
+            ClientAuth::ConfidentialSecret(SecretString::new("secret")),
+            "https://hub.example.test/cb",
+        );
+        let oidc = confidential.to_oidc_config().expect("oidc config");
+        assert!(oidc.scopes.iter().any(|scope| scope == "offline_access"));
         assert!(
             NeoIdConfig {
                 organization: Some("bad org".to_owned()),

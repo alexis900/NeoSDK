@@ -52,7 +52,8 @@ let config = NeoServerConfig::new("https://server.home.arpa/api")
     .with_http(HttpClientConfig {
         timeout: std::time::Duration::from_secs(10),
         connect_timeout: std::time::Duration::from_secs(3),
-        user_agent_product: "neohub/0.3.0".to_owned(),
+        max_response_bytes: neosdk::neoserver::DEFAULT_MAX_RESPONSE_BYTES,
+        user_agent_product: "neohub/0.3.1".to_owned(),
         retry: RetryPolicy::default(),
         ..HttpClientConfig::default()
     })
@@ -63,7 +64,9 @@ let config = NeoServerConfig::new("https://server.home.arpa/api")
 `examples/neoserver-client/src/main.rs`.
 
 - `base_url` debe ser HTTPS absoluto; HTTP loopback solo con `http.allow_loopback_http = true`
-  (desarrollo explícito).
+  (desarrollo explícito). `with_http` sustituye todo `HttpClientConfig`, incluido
+  `max_response_bytes`; fija `DEFAULT_MAX_RESPONSE_BYTES` si quieres conservar los 2 MiB del
+  cliente NeoServer.
 - La CA interna del homelab se añade como raíz PEM explícita; nunca se desactiva TLS.
 - `User-Agent` incluye nombre/versión de la aplicación (`user_agent_product`) y versión de NeoSDK.
 - Cabeceras de correlación (`X-Request-Id`, `traceparent` u otras permitidas por el host) se
@@ -88,6 +91,8 @@ let config = NeoServerConfig::new("https://server.home.arpa/api")
 ```
 
   `supported_versions` y `limits` son opcionales; los campos desconocidos se aceptan. El cliente
+  acepta la versión esperada si coincide con `api_version` o aparece en `supported_versions`
+  (sin duplicados ni tokens inválidos). El cliente
   valida el documento (`ServerCapabilities::validate`), cachea la última copia y expone
   `capabilities()`, `supports(name, min_version)` y `require_capability(name, min_version)`.
 - **Página por cursor:** `{ "items": [...], "next_cursor": "opaque" | null }`. El cliente no
@@ -118,7 +123,8 @@ soporta y la negociación falla cerrada si el servidor solo ofrece versiones no 
 
 ## Autenticación y análisis máquina-a-máquina
 
-- `AuthSource::None` para endpoints que lo permitan (por ejemplo `GET /capabilities`) o
+- `AuthSource::None` para endpoints que lo permitan (por ejemplo `GET /capabilities`; si la
+  fuente puede no tener token, usa `AuthSource::None` en esas llamadas) o
   `AuthSource::Bearer(Arc<BearerTokenSource>)` con un token delegado del host. El SDK consulta la
   fuente en cada petición, no guarda el token y lo redacta en `Debug`/errores; si la fuente no
   devuelve token se falla con `AuthenticationError::NotAuthenticated` antes de enviar la petición.

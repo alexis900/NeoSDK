@@ -408,6 +408,59 @@ async fn concurrent_refresh_for_same_token_is_single_flight() {
 }
 
 #[tokio::test]
+async fn refresh_rejects_unexpected_nonce_and_jwks_refresh_is_single_flight() {
+    let (op, issuer) = MockOp::start(basic_auth()).await;
+    let client = confidential_client(&issuer).await;
+    let request = client.begin_authorization().expect("authorize");
+    let (code, _) = op.issue_code_from_url(&request.url);
+    let tokens = client
+        .exchange_code(
+            &code,
+            "https://hub.example.test/v1/auth/callback",
+            &request.pkce_verifier,
+            &request.nonce,
+        )
+        .await
+        .expect("exchange");
+    let refresh = tokens.refresh_token.expect("refresh");
+    op.set_refresh_nonce(Some("unexpected-refresh-nonce"));
+    let error = client
+        .refresh(&refresh)
+        .await
+        .expect_err("unexpected nonce in refresh");
+    assert!(matches!(
+        error,
+        SdkError::Protocol(ProtocolError::InvalidNonce)
+    ));
+
+    let now = unix_now();
+    let claims = json!({
+        "iss": issuer,
+        "sub": "subject-2",
+        "aud": "neohub",
+        "exp": now + 600,
+        "iat": now,
+        "nonce": request.nonce.expose_secret()
+    });
+    let token_a = op.sign_id_token(&claims, Some("concurrent-kid-a"));
+    let token_b = op.sign_id_token(&claims, Some("concurrent-kid-b"));
+    let before = op.jwks_fetches();
+    let (first, second) = tokio::join!(
+        client.validate_id_token(&token_a, Some(&request.nonce)),
+        client.validate_id_token(&token_b, Some(&request.nonce))
+    );
+    assert!(matches!(
+        first,
+        Err(SdkError::Protocol(ProtocolError::InvalidToken))
+    ));
+    assert!(matches!(
+        second,
+        Err(SdkError::Protocol(ProtocolError::InvalidToken))
+    ));
+    assert_eq!(op.jwks_fetches(), before + 1);
+}
+
+#[tokio::test]
 async fn refresh_rotates_tokens_and_propagates_rejection() {
     let (op, issuer) = MockOp::start(basic_auth()).await;
     let client = confidential_client(&issuer).await;

@@ -11,8 +11,10 @@
   español.
 - Los secretos usan `SecretString` (sin `Display`; `Debug` devuelve `SecretString(***)` y se
   zeroiza al caer); exponerlos requiere `expose_secret()` explícito.
-- Los errores son enums `#[non_exhaustive]`; no incluyen tokens, códigos, cookies, secretos ni el
-  cuerpo completo de una respuesta del proveedor.
+- `SdkError` es `#[non_exhaustive]`; los errores concretos (`ConfigError`, `CryptoError`,
+  `AuthenticationError`, `ProtocolError`, `TransportErrorKind`) son exhaustivos en `0.x`. Ningún
+  error incluye tokens, códigos, cookies, secretos ni el cuerpo completo de una respuesta del
+  proveedor.
 - Las funciones de red devuelven `Result<T, SdkError>` y respetan timeouts/cancelación del
   runtime del host (`tokio` en Rust).
 - No se usan singletons globales; toda dependencia externa se inyecta por configuración.
@@ -179,8 +181,8 @@ sin proxy de entorno (`.no_proxy()`), sin seguir redirecciones (304 se devuelve 
 límite de cuerpo comprobado por `Content-Length` y por streaming, timeout global sobre todos los
 intentos y esperas, reintentos solo para `GET`/`HEAD` en 408/429/500/502/503/504 o errores de
 transporte reintentables (fallo TLS no se reintenta), backoff con jitter acotado, `Retry-After`
-delta-seconds o fecha HTTP hasta 60 s (si supera el límite no se reintenta y se devuelve
-`RateLimited` acotado), `problem+json` insensible a mayúsculas/parámetros con `status` normalizado
+delta-seconds o fecha HTTP hasta 60 s (si supera el límite no se reintenta; en 429 se devuelve
+`RateLimited` con el valor acotado y en 503 el error HTTP), `problem+json` insensible a mayúsculas/parámetros con `status` normalizado
 al HTTP real, cabeceras validadas, `User-Agent` con versión de SDK, `Authorization` nunca pasa por
 logs.
 
@@ -256,9 +258,10 @@ claves no RSA/sig, RSA <2048 bits, `kid` duplicado, claves con `key_ops` incompa
 `jku`/`x5u`/`jwk`/`x5*`; `iss` exacto; `aud` contiene `client_id` y `azp` coherente con múltiples
 audiencias; `sub` no vacío; `exp`/`iat`/`nbf` con skew ≤60 s; `nonce` obligatorio y exacto en
 autorización (incluso si el host pasa `None`, se rechaza) y opcional en refresh pero exacto si
-aparece; `redirect_uri` de canje debe coincidir con el configurado; `exchange` y `refresh` usan
-`RetryPolicy::none()`; `refresh` es single-flight por refresh token concurrente; errores del
-proveedor se mapean a errores genéricos sin propagar `ProblemDetails`.
+aparece (un ID token de refresh con `nonce` sin `expected_nonce` se rechaza); `redirect_uri` de
+canje debe coincidir con el configurado; `exchange` y `refresh` usan `RetryPolicy::none()`;
+`refresh` es single-flight por refresh token concurrente con limpieza RAII ante cancelación;
+errores del proveedor se mapean a errores genéricos sin propagar `ProblemDetails`.
 
 ## `neosdk-neoid`
 
@@ -280,8 +283,9 @@ pub struct NeoIdConfig {
 // Builders: new(...), with_application_permissions(...), with_organization(...),
 // with_expected_organization(...), with_offline_access(...), with_post_logout_redirect(...),
 // with_http(...), with_native_redirects().
-// to_oidc_config() construye scopes (openid profile email + offline_access si está habilitado +
-// permisos `<app>.*` validados) y neoid_organization.
+// to_oidc_config() construye scopes (openid profile email + offline_access por defecto en
+// confidenciales o con with_offline_access(true) + permisos con formato `<app>.*`) y
+// neoid_organization.
 
 pub type NeoIdIdentity = Principal;
 
@@ -319,8 +323,9 @@ Normalización del perfil: `org_id` obligatorio y validado contra `expected_orga
 UserInfo manda en organización, permisos y perfil vigentes; `org`/`org_id` deben formar pareja
 coherente de una misma fuente y `sub` normalizado debe coincidir. El ID token validado es la
 única fuente de `aal`/`amr`/`auth_time`/`sid` (con `aal` derivado de `acr` o `0` si no se declara);
-UserInfo no puede elevar assurance. Se rechazan `aal` negativos, `auth_time` futuro y slugs con
-controles/espacios. Los permisos se limitan al conjunto devuelto por NeoID; el catálogo y la
+UserInfo no puede elevar assurance; si no hay ID token (`identity_from_userinfo` o refresh sin
+`id_token`) la assurance es neutra y `sid` es `None`. Se rechazan `aal` negativos, `auth_time`
+futuro y slugs con controles/espacios. Los permisos se limitan al conjunto devuelto por NeoID; el catálogo y la
 autorización de negocio son del host.
 
 ## `neosdk-session` (implementado en F2, feature `session`)
