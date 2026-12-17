@@ -121,7 +121,7 @@ NeoSDK/
 ├── examples/                  # backend confidencial, flujo nativo y cliente NeoServer
 ├── xtask/                     # check-arch y check-lines
 ├── docs/                      # propósito, arquitectura, integraciones, seguridad, ADRs
-└── .github/workflows/ci.yml
+└── .github/workflows/ (ci.yml, release.yml)
 ```
 
 `neosdk-neoserver` es opt-in y no lo importa ningún otro módulo salvo la fachada cuando se activa
@@ -135,10 +135,9 @@ cargo fmt --all --check
 cargo clippy --workspace --all-targets --all-features -- -D warnings
 cargo test --workspace --all-features
 cargo run -q -p neosdk-conformance -- fixtures
-cargo run -q -p xtask -- check-arch
-cargo run -q -p xtask -- check-lines
+cargo run -q -p xtask -- check
 cargo deny check
-RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps
+RUSTDOCFLAGS="-D warnings" cargo doc --workspace --all-features --no-deps
 ```
 
 ## Uso

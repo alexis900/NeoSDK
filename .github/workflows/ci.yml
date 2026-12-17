@@ -32,7 +32,9 @@ jobs:
         run: cargo test --locked --workspace --all-features
       - name: Minimal feature sets
         run: |
+          cargo check --locked -p neosdk
           cargo check --locked -p neosdk --no-default-features
+          cargo check --locked -p neosdk --no-default-features --features neoid
           cargo check --locked -p neosdk --no-default-features --features http
           cargo check --locked -p neosdk --no-default-features --features session
           cargo check --locked -p neosdk --no-default-features --features neoserver

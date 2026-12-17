@@ -224,8 +224,17 @@ pub struct TokenSet {
     pub expires_in: Duration,
     pub scope: Vec<String>,
 }
-pub struct UserInfo { /* sub, name, email, email_verified, picture, locale, extra */ }
-pub struct IdTokenClaims { /* iss, sub, aud Vec, exp, iat, nbf, nonce, auth_time, acr, amr, azp, extra */ }
+pub struct UserInfo {
+    pub subject: String, pub name: Option<String>, pub email: Option<String>,
+    pub email_verified: Option<bool>, pub picture: Option<String>, pub locale: Option<String>,
+    pub extra: BTreeMap<String, Value>,
+}
+pub struct IdTokenClaims {
+    pub issuer: String, pub subject: String, pub audience: Vec<String>,
+    pub expires_at: i64, pub issued_at: i64, pub not_before: Option<i64>,
+    pub nonce: Option<String>, pub auth_time: Option<i64>, pub acr: Option<String>,
+    pub amr: Vec<String>, pub azp: Option<String>, pub extra: BTreeMap<String, Value>,
+}
 
 impl OidcClient {
     pub async fn discover(config: OidcConfig) -> Result<Self, SdkError>;
@@ -260,7 +269,8 @@ audiencias; `sub` no vacío; `exp`/`iat`/`nbf` con skew ≤60 s; `nonce` obligat
 autorización (incluso si el host pasa `None`, se rechaza) y opcional en refresh pero exacto si
 aparece (un ID token de refresh con `nonce` sin `expected_nonce` se rechaza); `redirect_uri` de
 canje debe coincidir con el configurado; `exchange` y `refresh` usan `RetryPolicy::none()`;
-`refresh` es single-flight por refresh token concurrente con limpieza RAII ante cancelación;
+`refresh` es single-flight por refresh token concurrente con contador de participantes (la
+cancelación de un seguidor no rompe el vuelo compartido);
 errores del proveedor se mapean a errores genéricos sin propagar `ProblemDetails`.
 
 ## `neosdk-neoid`
@@ -299,6 +309,7 @@ pub fn identity_from_userinfo(
     expected_organization: Option<&OrganizationId>,
 ) -> Result<NeoIdIdentity, SdkError>;
 
+pub struct NeoIdLogin { pub identity: NeoIdIdentity, pub tokens: TokenSet }
 pub struct NeoIdClient { /* OidcClient + perfil */ }
 impl NeoIdClient {
     pub async fn discover(config: NeoIdConfig) -> Result<Self, SdkError>;
@@ -323,8 +334,9 @@ Normalización del perfil: `org_id` obligatorio y validado contra `expected_orga
 UserInfo manda en organización, permisos y perfil vigentes; `org`/`org_id` deben formar pareja
 coherente de una misma fuente y `sub` normalizado debe coincidir. El ID token validado es la
 única fuente de `aal`/`amr`/`auth_time`/`sid` (con `aal` derivado de `acr` o `0` si no se declara);
-UserInfo no puede elevar assurance; si no hay ID token (`identity_from_userinfo` o refresh sin
-`id_token`) la assurance es neutra y `sid` es `None`. Se rechazan `aal` negativos, `auth_time`
+UserInfo no puede elevar assurance y `email`/`email_verified` se resuelven como pareja cohesiva
+de una misma fuente; si no hay ID token (`identity_from_userinfo` o refresh sin `id_token`) la
+assurance es neutra y `sid` es `None`. Se rechazan `aal` negativos, `auth_time`
 futuro y slugs con controles/espacios. Los permisos se limitan al conjunto devuelto por NeoID; el catálogo y la
 autorización de negocio son del host.
 

@@ -9,7 +9,7 @@ publish.workspace = true
 [features]
 default = ["neoid"]
 http = ["dep:neosdk-http"]
-neoid = ["dep:neosdk-neoid", "dep:neosdk-oidc", "dep:neosdk-http"]
+neoid = ["dep:neosdk-neoid", "dep:neosdk-oidc", "http"]
 neoserver = ["dep:neosdk-neoserver", "http"]
 session = ["dep:neosdk-session"]
 

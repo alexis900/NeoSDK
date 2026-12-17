@@ -30,8 +30,9 @@ La lista se verifica con `cargo xtask check-arch` contra `docs/architecture/modu
 ### `neosdk-core`
 
 - `Error` base y taxonomía de errores de dominio de integración.
-- `SecretString`/`Redacted` con `Debug`/`Display` sin contenido; extracción explícita `expose()`.
-- Tipos de versión y capacidades (`SdkVersion`, `ContractVersion`, `Capability`).
+- `SecretString` sin `Display`, con `Debug` redactado (`SecretString(***)`), zeroize al caer y
+  extracción explícita `expose_secret()`.
+- Versión del SDK (`SDK_VERSION`/`user_agent`); `Capability` vive en `neosdk-neoserver`.
 - Tipos de organización/principal genéricos si se demuestra que dos módulos los comparten
   (`OrganizationId`, `Subject`, `PermissionSet`, `Assurance`).
 - Validación común de URLs (HTTPS obligatorio, loopback solo permitido en desarrollo explícito,
@@ -100,9 +101,10 @@ La lista se verifica con `cargo xtask check-arch` contra `docs/architecture/modu
 
 ### `neosdk-session` (implementado en 0.2.0)
 
-- Generación de tokens opacos (256 bits base64url), hash SHA-256 para almacenar, token CSRF,
-  cookies `__Host-<app>_session`/`__Host-<app>_csrf` en producción con `HttpOnly`, `Secure`,
-  `SameSite=Lax` y atributos de borrado mediante `SessionCookieConfig`.
+- Generación de tokens opacos (256 bits base64url), hash SHA-256 para almacenar, token CSRF y
+  cookies `__Host-<app>_session`/`__Host-<app>_csrf` en producción con `Secure`, `SameSite=Lax` y
+  atributos de borrado mediante `SessionCookieConfig`; solo la cookie de sesión lleva `HttpOnly`
+  (la CSRF es legible por JS para el doble envío).
 - Validación de `Origin` estricta, doble envío de CSRF, `cookie_value` y `CSRF_HEADER`.
 - Cifrado de secretos delegado en `TokenCipher` de `neosdk-core` (AES-256-GCM + HKDF-SHA-256 +
   AAD ligado a fila/identificador, formato versionado); el host gestiona la rotación de clave.

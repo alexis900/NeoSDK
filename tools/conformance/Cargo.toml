@@ -16,7 +16,7 @@ neosdk-neoid.workspace = true
 neosdk-neoserver.workspace = true
 neosdk-oidc.workspace = true
 serde_json.workspace = true
-tokio.workspace = true
+tokio = { workspace = true, features = ["rt-multi-thread", "macros", "net"] }
 
 [lints]
 workspace = true

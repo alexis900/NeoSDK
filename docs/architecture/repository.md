@@ -29,7 +29,7 @@ NeoSDK/
 │   ├── neosdk-http/           # cliente HTTP seguro
 │   ├── neosdk-oidc/           # RP OIDC/OAuth 2.0 genérico
 │   ├── neosdk-neoid/          # perfil NeoID y claims/permisos
-│   ├── neosdk-session/        # cookies, CSRF, tokens opacos, cifrado de secretos
+│   ├── neosdk-session/        # cookies, CSRF y tokens opacos
 │   └── neosdk-neoserver/      # cliente NeoServer opcional
 │
 ├── fixtures/
@@ -90,7 +90,7 @@ está implementado: existen `crates/` (core, http, oidc, neoid y fachada), `fixt
 | `examples/` | Ejemplos compilables y mínimos por caso de uso | Framework de aplicación completo ni configuración de producción |
 | `docs/` | Propósito, arquitectura, integraciones, seguridad, operación y ADRs | Documentación autogenerada que sustituya al código |
 | `docs/adr/` | Decisiones con contexto, decisión y consecuencias | Notas de reunión sin decisión |
-| `.github/` | CI/CD, plantillas de issue/PR y política de contribución | Secretos, runners autohospedados no documentados |
+| `.github/` | Workflows de CI/CD | Secretos, runners autohospedados no documentados |
 | Raíz | Gobierno del repo, licencia, changelog, seguridad | Código de aplicación |
 
 ## Elección del repositorio único por workspace

@@ -40,10 +40,11 @@ flowchart TB
 6. **Propiedades/fuzzing dirigido**: parseo de respuestas no confiables (problem+json, claims
    adicionales, JWKS malformado, URLs de redirect) con límites de tamaño; no fuzzear primitivas
    criptográficas propias inexistentes.
-7. **Compatibilidad**: cuando exista API pública estable o `0.x` con consumidores, ejecutar
-   `cargo semver-checks` contra el último tag y revisar el diff de API en CI.
-8. **Documentación**: `cargo doc --workspace --no-deps` con `RUSTDOCFLAGS="-D warnings"` y
-   doctests; enlaces de `docs/` revisados cuando haya herramientas disponibles.
+7. **Compatibilidad**: `cargo semver-checks` contra el último tag queda previsto para cuando la
+   herramienta esté disponible en CI; mientras tanto, el CHANGELOG y la revisión de API cubren
+   los cambios incompatibles.
+8. **Documentación**: `RUSTDOCFLAGS="-D warnings" cargo doc --locked --workspace --all-features
+   --no-deps`; enlaces de `docs/` revisados cuando haya herramientas disponibles.
 
 Los tests que requieren servicios externos (por ejemplo un adaptador de ejemplo con PostgreSQL)
 se marcan `#[ignore]` y se ejecutan en CI con `TEST_DATABASE_URL` como en el resto del ecosistema;
@@ -53,13 +54,13 @@ el SDK en sí debe poder testearse sin base de datos ni red.
 
 ```bash
 cargo fmt --all --check
-cargo clippy --workspace --all-targets --all-features -- -D warnings
-cargo test --workspace --all-features
-cargo run -p neosdk-conformance -- fixtures/
-cargo run -p xtask -- check-arch
-cargo run -p xtask -- check-lines
+cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
+cargo test --locked --workspace --all-features
+cargo run --locked -p neosdk-conformance -- fixtures/
+cargo run --locked -p xtask -- check-arch
+cargo run --locked -p xtask -- check-lines
 cargo deny check
-cargo doc --workspace --no-deps
+RUSTDOCFLAGS="-D warnings" cargo doc --locked --workspace --all-features --no-deps
 ```
 
 ### Presupuesto de dependencias y tamaño
@@ -83,22 +84,26 @@ Antes de llamar a un cambio terminado se ejecuta todo lo aplicable y se muestra 
 
 ## CI/CD
 
-Etapas de `.github/workflows/ci.yml` y `.github/workflows/release.yml` (existentes):
+Etapas actuales de `.github/workflows/ci.yml` y `.github/workflows/release.yml`:
 
-1. Checkout con credenciales mínimas y acciones fijadas por SHA.
+1. Checkout con credenciales mínimas, acciones fijadas por SHA y `persist-credentials: false`.
 2. `cargo fmt --all --check`.
-3. `cargo clippy --workspace --all-targets --all-features -- -D warnings`.
-4. `cargo test --workspace --all-features` (unitarios/conformidad/OP simulado).
-5. Tests ignorados con PostgreSQL 17 migrado si hay ejemplos que lo requieran.
-6. `cargo run -p xtask -- check-arch` (allowlist de dependencias internas).
-7. `cargo run -p xtask -- check-lines` (máximo 600 líneas por fichero `.rs`).
+3. `cargo clippy --locked --workspace --all-targets --all-features -- -D warnings`.
+4. `cargo test --locked --workspace --all-features` (unitarios/conformidad/OP simulado).
+5. Comprobaciones de features mínimas de la fachada (`no-default-features`, `http`, `session`,
+   `neoserver`).
+6. `cargo run --locked -p neosdk-conformance -- fixtures` contra los fixtures versionados.
+7. `cargo run --locked -p xtask -- check` (allowlist de módulos y máximo 600 líneas).
 8. `cargo deny check` (avisos, bans, licencias, fuentes).
-9. `cargo doc` con warnings como error y compilación de ejemplos.
-10. `tools/conformance` contra los fixtures versionados.
-11. En tags: `cargo semver-checks` si procede, construcción reproducible, publicación desde CI
-    con credenciales de release de solo ese paso y creación de GitHub Release con CHANGELOG.
+9. `RUSTDOCFLAGS="-D warnings" cargo doc --locked --workspace --all-features --no-deps`.
+10. En tags `vX.Y.Z` (release): verificación de versión y ascendencia a `main`, las mismas
+    puertas de CI, extracción de notas de `CHANGELOG.md` y creación de GitHub Release con
+    `GITHUB_TOKEN`.
 
-No se publican paquetes desde una máquina local ni se guardan tokens de publicación en el repo.
+Pendiente/futuro (no implementado todavía): `cargo semver-checks`, pruebas de integración con
+PostgreSQL, construcción/publicación de paquetes en crates.io o registro interno y construcción
+reproducible. No se publican paquetes desde una máquina local ni se guardan tokens de publicación
+en el repo.
 
 ## Versionado y compatibilidad
 

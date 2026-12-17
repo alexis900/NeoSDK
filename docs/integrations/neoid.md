@@ -92,7 +92,7 @@ Puntos clave:
 - **Tokens en memoria/servidor:** `TokenSet` usa `SecretString`; el host cifra los tokens en su
   almacén (PostgreSQL con AES-256-GCM, Tink/Keystore en Android, etc.). El SDK aporta
   `TokenCipher` opcional, no un almacén.
-- **Logout y revocación:** `revoke(refresh_token)` llama a `/oauth2/revoke` con autenticación de
+- **Logout y revocación:** `revoke_refresh(refresh_token)` llama a `/oauth2/revoke` con autenticación de
   cliente; `end_session_url(id_token_hint)` construye `/oauth2/logout` con
   `post_logout_redirect_uri` registrado. El host borra su sesión local aunque NeoID no esté
   disponible, y conserva el `id_token_hint` solo si su política lo requiere.

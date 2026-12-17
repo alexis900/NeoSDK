@@ -25,7 +25,13 @@ const CLOCK_SKEW_SECONDS: u64 = 60;
 const MAX_ID_TOKEN_BYTES: usize = 16 * 1024;
 
 type RefreshOutcome = Result<(TokenSet, Option<IdTokenClaims>), SdkError>;
-type RefreshFlights = Arc<Mutex<HashMap<[u8; 32], Arc<OnceCell<RefreshOutcome>>>>>;
+
+struct RefreshFlight {
+    cell: Arc<OnceCell<RefreshOutcome>>,
+    participants: usize,
+}
+
+type RefreshFlights = Arc<Mutex<HashMap<[u8; 32], RefreshFlight>>>;
 
 struct RefreshFlightGuard {
     key: [u8; 32],
@@ -39,10 +45,13 @@ impl Drop for RefreshFlightGuard {
             .flights
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        if let Some(existing) = flights.get(&self.key)
-            && Arc::ptr_eq(existing, &self.cell)
+        if let Some(entry) = flights.get_mut(&self.key)
+            && Arc::ptr_eq(&entry.cell, &self.cell)
         {
-            flights.remove(&self.key);
+            entry.participants = entry.participants.saturating_sub(1);
+            if entry.participants == 0 {
+                flights.remove(&self.key);
+            }
         }
     }
 }
@@ -248,10 +257,12 @@ impl OidcClient {
                 .refresh_flights
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner);
-            flights
-                .entry(key)
-                .or_insert_with(|| Arc::new(OnceCell::new()))
-                .clone()
+            let entry = flights.entry(key).or_insert_with(|| RefreshFlight {
+                cell: Arc::new(OnceCell::new()),
+                participants: 0,
+            });
+            entry.participants += 1;
+            entry.cell.clone()
         };
         let _guard = RefreshFlightGuard {
             key,

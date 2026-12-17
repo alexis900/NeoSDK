@@ -44,19 +44,25 @@ Auditoría de seguridad y corrección completa de hallazgos, incluidos los menor
   tiempo constante; en refresh se rechaza un `nonce` inesperado si no hay `expected_nonce`;
   `redirect_uri` exacto en canje; JWKS con refresco único por ventana, sin carreras ni bloqueo de
   lecturas durante I/O, cooldown tras fallo, rechazo de `kid` duplicado, RSA <2048 bits y
-  `key_ops` incompatible; `nbf` deserializado y validado, `azp`/`sub`/cabeceras JWT/tamaño del ID
-  token; single-flight con limpieza RAII ante cancelación; `client_id` sin `:`; `Debug` de
+  `key_ops` incompatible y cooldown de fallos; `nbf` deserializado y validado,
+  `azp`/`sub`/cabeceras JWT/tamaño del ID token; single-flight con contador de participantes que
+  no se rompe si se cancela un seguidor; `client_id` sin `:`; `Debug` de
   configuración sin valores de parámetros extra; discovery sin doble barra con issuer de ruta;
   errores del proveedor saneados sin `ProblemDetails` ni `error_description`; taxonomía de
   refresh coherente (`TokenRejected`/`Transport`).
 - `neosdk-neoid`: assurance solo desde el ID token validado (`identity_from_userinfo` devuelve
   assurance neutra y sin `sid`), `aal`/`auth_time`/slug validados y pareja `org`/`org_id`
-  coherente; UserInfo no eleva assurance; `offline_access` por defecto solo en confidenciales y
-  activable en públicos con `with_offline_access(true)`.
+  coherente; UserInfo no eleva assurance; `email` y `email_verified` se toman como pareja
+  coherente de una sola fuente; `offline_access` por defecto solo en confidenciales y activable
+  en públicos con `with_offline_access(true)`.
 - `neosdk-session`: CSRF comparado en tiempo constante, cookies estrictamente RFC 6265,
   `cookie_value` fail-closed ante duplicados/comillas y `Origin: null` rechazado.
+- Fachada `neosdk`: `neoid` activa también la feature `http` (`neosdk::http` disponible por
+  defecto); dependencias Tokio reducidas a `time`/`sync` en librerías y `rt/macros/net` solo en
+  tests, ejemplos y conformance; `deny.toml` sin licencias no usadas.
 - `neosdk-neoserver`: versión de API comprobada en errores y negociación de
-  `supported_versions` corregida, caché invalidada tras fallo de negociación, cabeceras
+  `supported_versions` corregida, caché invalidada solo tras fallo de negociación/protocolo
+  (no en errores transitorios), cabeceras
   reservadas ampliadas, bearer (incluido relleno `=` solo) y rutas con traversal percent-encoded
   simple o doble rechazados, `next_cursor` validado, límites del servidor aplicados y
   capabilities sin duplicados/controles.

@@ -72,8 +72,8 @@ flowchart TB
 | `neosdk-neoid` | Biblioteca pública | Perfil NeoID: configuración (`issuer`, `client_id`, `organization`), scopes `neoid.*`/permisos de aplicación, extracción normalizada de claims (`sub`, `org`, `org_id`, `permissions`, `aal`, `amr`, `auth_time`, `sid`), reglas de ámbito y logout | `core`, `oidc` |
 | `neosdk-session` | Biblioteca pública opcional | Generación de tokens opacos, hash SHA-256, cookies `__Host-`/CSRF de doble envío, `TokenCipher` de `core` AES-256-GCM/HKDF con AAD; la expiración/rotación es política del host; sin SQL ni store obligatorio | `core` |
 | `neosdk-neoserver` | Biblioteca pública opcional | Cliente HTTP de NeoServer: API versionada, capability negotiation, paginación, ETag/If-Match, errores, reintentos idempotentes y bearer token opcional | `core`, `http` |
-| `neosdk` | Fachada pública | Reexporta la API estable y controla features; oculta módulos internos y tipos de terceros | Todos los públicos |
-| `tools/conformance` | Herramienta de desarrollo | Ejecuta fixtures/vectores OIDC y HTTP neutrales al lenguaje contra la implementación Rust y futuros adaptadores | `neosdk-*`, `serde_json` |
+| `neosdk` | Fachada pública | Reexporta la API estable y controla features; oculta módulos internos y solo expone las excepciones contractuales `url::Url`/`serde_json::Value` | Todos los públicos |
+| `tools/conformance` | Herramienta de desarrollo | Ejecuta fixtures/vectores OIDC y HTTP neutrales al lenguaje contra la implementación Rust y futuros adaptadores | `neosdk-*`, `anyhow`, `axum`, `jsonwebtoken`, `serde_json`, `tokio` |
 
 `tools/conformance` no es un componente de runtime ni se publica como SDK.
 
@@ -163,7 +163,7 @@ llamadas usan tokens de usuario delegados mientras el caso de uso lo permita.
 
 - **Features opt-in** en la fachada (`neoid`, `session`, `neoserver`) y crates independientes para
   consumidores que necesiten huella mínima. No hay plugins dinámicos ni reflexión.
-- **Capacidades**: cada integración declara `Capability` y versión de contrato; NeoServer puede
+- **Capacidades**: cada integración declara `Capability` (NeoServer) y versión de contrato; NeoServer puede
   anunciar las suyas y el cliente falla con `Unsupported` en vez de asumir.
 - **Nuevos proveedores OIDC**: `neosdk-oidc` es genérico; el perfil NeoID es una capa adicional.
   Un proveedor como GitHub OIDC de NeoStore puede usar el cliente genérico sin mezclar reglas

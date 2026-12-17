@@ -96,7 +96,13 @@ impl NeoServerClient {
                 Ok(capabilities)
             }
             Err(error) => {
-                if let Ok(mut cached) = self.capabilities.write() {
+                if matches!(
+                    error,
+                    SdkError::Unsupported {
+                        capability: "api_version"
+                    } | SdkError::Protocol(_)
+                ) && let Ok(mut cached) = self.capabilities.write()
+                {
                     *cached = None;
                 }
                 Err(error)

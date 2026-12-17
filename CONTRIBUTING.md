@@ -54,7 +54,8 @@ Conventional Commits: `<type>(<scope>): <description>`.
 
 - Rust edition 2024, MSRV 1.90, `unsafe_code = "forbid"`, `missing_docs = "warn"`.
 - Dependencias mínimas y mantenidas; justificar cualquier dependencia nueva en el PR.
-- No exponer tipos de terceros en la API pública sin acuerdo previo.
+- No exponer tipos de terceros en la API pública sin acuerdo previo; las excepciones
+  contractuales actuales son `url::Url` y `serde_json::Value`.
 - Documentación en español; identificadores y código en inglés.
 - Cada crate respeta la dirección de dependencias de
   [docs/architecture/modules.md](docs/architecture/modules.md); una arista nueva exige

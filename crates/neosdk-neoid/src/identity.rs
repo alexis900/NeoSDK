@@ -75,16 +75,21 @@ pub fn identity_from_claims(
         Some(info) => info.claim_strings("permissions"),
         None => claims.claim_strings("permissions"),
     };
+    let (email, email_verified) = match userinfo {
+        Some(info) if info.email.is_some() || info.email_verified.is_some() => {
+            (info.email.clone(), info.email_verified)
+        }
+        _ => (
+            claims.claim_str("email").map(str::to_owned),
+            claims.claim("email_verified").and_then(Value::as_bool),
+        ),
+    };
     let profile = Profile {
         name: userinfo
             .and_then(|info| info.name.clone())
             .or_else(|| claims.claim_str("name").map(str::to_owned)),
-        email: userinfo
-            .and_then(|info| info.email.clone())
-            .or_else(|| claims.claim_str("email").map(str::to_owned)),
-        email_verified: userinfo
-            .and_then(|info| info.email_verified)
-            .or_else(|| claims.claim("email_verified").and_then(Value::as_bool)),
+        email,
+        email_verified,
         picture: userinfo
             .and_then(|info| info.picture.clone())
             .or_else(|| claims.claim_str("picture").map(str::to_owned)),
@@ -319,6 +324,27 @@ mod tests {
         let identity = identity_from_claims(&claims, None, None).expect("identity");
         assert_eq!(identity.assurance.aal, 2);
         assert_eq!(identity.organization.slug, "homelab");
+    }
+
+    #[test]
+    fn keeps_email_and_verified_flag_from_the_same_source() {
+        let mut token = claims();
+        token
+            .extra
+            .insert("email_verified".to_owned(), serde_json::json!(true));
+        let mut info = userinfo();
+        info.email = Some("new@example.test".to_owned());
+        info.email_verified = None;
+        let identity = identity_from_claims(&token, Some(&info), None).expect("identity");
+        assert_eq!(identity.profile.email.as_deref(), Some("new@example.test"));
+        assert_eq!(identity.profile.email_verified, None);
+
+        let mut info_missing = userinfo();
+        info_missing.email = None;
+        info_missing.email_verified = None;
+        let identity = identity_from_claims(&token, Some(&info_missing), None).expect("identity");
+        assert_eq!(identity.profile.email.as_deref(), Some("ada@example.test"));
+        assert_eq!(identity.profile.email_verified, Some(true));
     }
 
     #[test]

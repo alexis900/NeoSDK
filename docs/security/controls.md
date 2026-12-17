@@ -55,12 +55,12 @@ esta tabla requiere ADR y revisión de seguridad.
 
 | Control | Valor |
 |---|---|
-| Representación | `SecretString` con `Debug`/`Display` redactado; acceso explícito |
+| Representación | `SecretString` sin `Display`, `Debug` redactado y zeroize; acceso explícito con `expose_secret()` |
 | Origen | Gestor de secretos/variables/`_FILE` gestionados por el host; `NeoSDK` no los escribe en disco |
 | Validación | Fallo rápido de issuer, URLs, scopes, combinación público/confidencial y master key mínima (≥32 bytes) |
 | Rotación | El host rota secretos/CA claves; helper de formato versionado para recifrar; no hay claves fijas |
 | Repositorio | `.env`, `*.key`, `*.pem` reales, certificados y tokens fuera de Git; fixtures usan claves de prueba obviamente ficticias |
-| Logs/errores | Redacción centralizada y tests que comprueban que tokens/secretos no aparecen en `Debug`, `Display` ni errores |
+| Logs/errores | Redacción centralizada y tests que comprueban que tokens/secretos no aparecen en `Debug` ni errores |
 
 ## Dependencias y cadena de suministro
 
@@ -85,7 +85,7 @@ esta tabla requiere ADR y revisión de seguridad.
 - NeoServer: servidor simulado con `problem+json`, versión/capabilities incompatibles, cursor
   opaco, ETag/If-Match, 429/`Retry-After`, timeout, reintentos solo en `GET`/`HEAD` o mutaciones
   explícitamente idempotentes, token ausente fail-closed y `client_credentials` `Unsupported`.
-- Fugas: `Debug`/`Display` de secretos, errores de red/token y logs no contienen tokens, códigos,
+- Fugas: `Debug` de secretos, errores de red/token y logs no contienen tokens, códigos,
   cookies ni cuerpos completos.
 - Conformidad: los mismos fixtures neutrales se ejecutan en Rust y futuros adaptadores.
 

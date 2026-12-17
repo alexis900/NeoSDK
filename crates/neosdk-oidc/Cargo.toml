@@ -13,7 +13,7 @@ neosdk-core.workspace = true
 neosdk-http.workspace = true
 serde.workspace = true
 serde_json.workspace = true
-tokio.workspace = true
+tokio = { workspace = true, features = ["rt-multi-thread", "macros", "net"] }
 url.workspace = true
 
 [dev-dependencies]

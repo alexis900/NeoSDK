@@ -21,7 +21,7 @@ Centralizar exige una línea base única más estricta que no se relaje por como
 3. **Sesión de aplicación**: cookie `__Host-` `HttpOnly` `Secure` `SameSite=Lax` en producción,
    CSRF de doble envío + `Origin` exacto, token opaco 256 bits con hash SHA-256 en el host,
    cifrado AES-256-GCM + HKDF-SHA-256 con AAD y formato versionado. El host posee el almacén.
-4. **Secretos**: `SecretString` redactado en `Debug`/`Display`; prohibido en logs, errores,
+4. **Secretos**: `SecretString` sin `Display` y redactado en `Debug`; prohibido en logs, errores,
    URLs, `localStorage` y repositorio. Tokens en móvil solo con Keystore/Tink del host; en servidor
    cifrados en el almacén del host.
 5. **Fallo cerrado** ante configuración inválida, error criptográfico, token no verificable o
