@@ -1,7 +1,11 @@
 //! NeoServer API version and capability negotiation.
 
+use std::collections::HashSet;
+
 use neosdk_core::{ProtocolError, SdkError};
 use serde::{Deserialize, Serialize};
+
+use crate::config::MAX_MAX_PAGE_SIZE;
 
 /// Capability advertised by NeoServer with its monotonically increasing version.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -53,11 +57,10 @@ impl ServerCapabilities {
     #[must_use]
     pub fn supports_api_version(&self, expected: &str) -> bool {
         self.api_version == expected
-            && (self.supported_versions.is_empty()
-                || self
-                    .supported_versions
-                    .iter()
-                    .any(|version| version == expected))
+            || self
+                .supported_versions
+                .iter()
+                .any(|version| version == expected)
     }
 
     /// Validates version negotiation and advertised capabilities/limits.
@@ -67,31 +70,56 @@ impl ServerCapabilities {
     /// Returns [`SdkError::Unsupported`] if the server does not accept the
     /// expected version and [`SdkError::Protocol`] for malformed documents.
     pub fn validate(&self, expected_version: &str) -> Result<(), SdkError> {
+        if !valid_version_token(&self.api_version) {
+            return Err(SdkError::Protocol(ProtocolError::InvalidResponse));
+        }
+        let mut versions = HashSet::new();
+        for version in &self.supported_versions {
+            if !valid_version_token(version) || !versions.insert(version.as_str()) {
+                return Err(SdkError::Protocol(ProtocolError::InvalidResponse));
+            }
+        }
         if !self.supports_api_version(expected_version) {
             return Err(SdkError::Unsupported {
                 capability: "api_version",
             });
         }
+        let mut names = HashSet::new();
         for capability in &self.capabilities {
-            if capability.name.trim().is_empty()
+            if capability.name.is_empty()
                 || capability.name.len() > 64
+                || !capability
+                    .name
+                    .bytes()
+                    .all(|byte| (0x21..=0x7e).contains(&byte))
                 || capability.version == 0
+                || !names.insert(capability.name.as_str())
             {
                 return Err(SdkError::Protocol(ProtocolError::InvalidResponse));
             }
         }
         if let Some(max) = self.limits.max_page_size
-            && max == 0
+            && (max == 0 || max > MAX_MAX_PAGE_SIZE)
         {
             return Err(SdkError::Protocol(ProtocolError::InvalidResponse));
         }
         if let Some(default) = self.limits.default_page_size
-            && (default == 0 || self.limits.max_page_size.is_some_and(|max| default > max))
+            && (default == 0
+                || default > MAX_MAX_PAGE_SIZE
+                || self.limits.max_page_size.is_some_and(|max| default > max))
         {
             return Err(SdkError::Protocol(ProtocolError::InvalidResponse));
         }
         Ok(())
     }
+}
+
+fn valid_version_token(version: &str) -> bool {
+    !version.is_empty()
+        && version.len() <= 32
+        && version
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'-' | b'_'))
 }
 
 #[cfg(test)]
@@ -115,6 +143,24 @@ mod tests {
         assert!(document.supports("catalog", 2));
         assert!(!document.supports("catalog", 3));
         assert!(!document.supports("other", 1));
+        let compatible = ServerCapabilities {
+            api_version: "v2".to_owned(),
+            supported_versions: vec!["v1".to_owned(), "v2".to_owned()],
+            capabilities: Vec::new(),
+            limits: super::ServerLimits::default(),
+        };
+        assert!(compatible.supports_api_version("v1"));
+        compatible.validate("v1").expect("v1 advertised");
+        let duplicate_versions = ServerCapabilities {
+            api_version: "v1".to_owned(),
+            supported_versions: vec!["v1".to_owned(), "v1".to_owned()],
+            capabilities: Vec::new(),
+            limits: super::ServerLimits::default(),
+        };
+        assert!(matches!(
+            duplicate_versions.validate("v1"),
+            Err(SdkError::Protocol(_))
+        ));
         assert!(matches!(
             document.validate("v2"),
             Err(SdkError::Unsupported {
@@ -146,6 +192,51 @@ mod tests {
         };
         assert!(matches!(
             bad_limits.validate("v1"),
+            Err(SdkError::Protocol(_))
+        ));
+        let bad_name = ServerCapabilities {
+            api_version: "v1".to_owned(),
+            supported_versions: Vec::new(),
+            capabilities: vec![super::Capability {
+                name: "bad\nname".to_owned(),
+                version: 1,
+            }],
+            limits: super::ServerLimits::default(),
+        };
+        assert!(matches!(
+            bad_name.validate("v1"),
+            Err(SdkError::Protocol(_))
+        ));
+        let duplicate = ServerCapabilities {
+            api_version: "v1".to_owned(),
+            supported_versions: Vec::new(),
+            capabilities: vec![
+                super::Capability {
+                    name: "catalog".to_owned(),
+                    version: 1,
+                },
+                super::Capability {
+                    name: "catalog".to_owned(),
+                    version: 2,
+                },
+            ],
+            limits: super::ServerLimits::default(),
+        };
+        assert!(matches!(
+            duplicate.validate("v1"),
+            Err(SdkError::Protocol(_))
+        ));
+        let huge_limit = ServerCapabilities {
+            api_version: "v1".to_owned(),
+            supported_versions: Vec::new(),
+            capabilities: Vec::new(),
+            limits: super::ServerLimits {
+                default_page_size: None,
+                max_page_size: Some(u32::MAX),
+            },
+        };
+        assert!(matches!(
+            huge_limit.validate("v1"),
             Err(SdkError::Protocol(_))
         ));
     }

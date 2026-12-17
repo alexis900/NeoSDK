@@ -33,6 +33,7 @@ pub struct HttpRequest<'a> {
     pub(crate) timeout: Option<Duration>,
     pub(crate) retry: Option<RetryPolicy>,
     pub(crate) idempotent: bool,
+    pub(crate) raw_status: bool,
 }
 
 impl<'a> HttpRequest<'a> {
@@ -48,6 +49,7 @@ impl<'a> HttpRequest<'a> {
             timeout: None,
             retry: None,
             idempotent: false,
+            raw_status: false,
         }
     }
 
@@ -132,6 +134,17 @@ impl<'a> HttpRequest<'a> {
         self
     }
 
+    /// Returns non-success HTTP responses as `Ok(HttpResponse)` instead of
+    /// mapping them to [`SdkError`].
+    ///
+    /// Call [`HttpResponse::error_for_status`] to apply the standard status
+    /// mapping after inspecting response headers.
+    #[must_use]
+    pub fn raw_status(mut self, raw: bool) -> Self {
+        self.raw_status = raw;
+        self
+    }
+
     /// Executes the request with size limits, error mapping and bounded retries.
     ///
     /// # Errors
@@ -200,6 +213,16 @@ impl HttpResponse {
     #[must_use]
     pub fn into_body(self) -> Vec<u8> {
         self.body
+    }
+
+    /// Maps this response to an error when its HTTP status is non-success or a
+    /// redirect, applying `problem+json` parsing and rate-limit handling.
+    ///
+    /// # Errors
+    ///
+    /// Returns the same typed errors as [`HttpRequest::send`].
+    pub fn error_for_status(self) -> Result<Self, SdkError> {
+        crate::client::map_response(self.status, self.headers, self.body)
     }
 
     /// Deserializes the body as JSON.

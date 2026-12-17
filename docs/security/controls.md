@@ -36,7 +36,7 @@ esta tabla requiere ADR y revisión de seguridad.
 | UserInfo | Revalidación según política del host; `sub`/`org`/`org_id` distintos revocan sesión; 401 revoca |
 | Revocación | Refresh con autenticación de cliente en `/oauth2/revoke`; logout local siempre, aunque el proveedor falle |
 | Errores al cliente | Códigos y descripciones genéricas; no reflejar `error_description` completo del OP ni tokens/códigos |
-| Capacidades no soportadas | `client_credentials`, introspección, device code e implicit devuelven `Unsupported` |
+| Capacidades no soportadas | `client_credentials` devuelve `Unsupported` explícito; introspección, device code e implicit no se implementan y discovery rechaza response types/grant types no soportados |
 
 ## Sesión de aplicación (primitivas `neosdk-session`)
 
@@ -46,7 +46,7 @@ esta tabla requiere ADR y revisión de seguridad.
 | Cookie producción | `__Host-` + `HttpOnly` + `Secure` + `SameSite=Lax` + `Path=/` sin `Domain` |
 | Cookie desarrollo | Nombre alternativo sin `Secure` solo si el host lo configura explícitamente |
 | CSRF | Doble envío (cookie + cabecera) comparado en tiempo constante y ligado a la sesión; `Origin` exacto en mutaciones |
-| Vida | Idle/absoluta según política del host; el SDK provee comprobación de expiración y rotación al login |
+| Vida | Idle/absoluta y rotación al login son política del host; el SDK aporta tokens, hash, cookies y CSRF |
 | Cifrado de secretos | AES-256-GCM con clave derivada HKDF-SHA-256, nonce aleatorio y AAD ligado a fila/identificador; formato versionado |
 | Almacén | El host posee tablas/esquema; el SDK no las crea ni las comparte |
 | Logout | Borrado de cookies con mismo path/atributos, revocación local y best-effort upstream |
@@ -55,12 +55,12 @@ esta tabla requiere ADR y revisión de seguridad.
 
 | Control | Valor |
 |---|---|
-| Representación | `SecretString` con `Debug`/`Display` redactado; acceso explícito |
+| Representación | `SecretString` sin `Display`, `Debug` redactado y zeroize; acceso explícito con `expose_secret()` |
 | Origen | Gestor de secretos/variables/`_FILE` gestionados por el host; `NeoSDK` no los escribe en disco |
 | Validación | Fallo rápido de issuer, URLs, scopes, combinación público/confidencial y master key mínima (≥32 bytes) |
 | Rotación | El host rota secretos/CA claves; helper de formato versionado para recifrar; no hay claves fijas |
 | Repositorio | `.env`, `*.key`, `*.pem` reales, certificados y tokens fuera de Git; fixtures usan claves de prueba obviamente ficticias |
-| Logs/errores | Redacción centralizada y tests que comprueban que tokens/secretos no aparecen en `Debug`, `Display` ni errores |
+| Logs/errores | Redacción centralizada y tests que comprueban que tokens/secretos no aparecen en `Debug` ni errores |
 
 ## Dependencias y cadena de suministro
 
@@ -85,7 +85,7 @@ esta tabla requiere ADR y revisión de seguridad.
 - NeoServer: servidor simulado con `problem+json`, versión/capabilities incompatibles, cursor
   opaco, ETag/If-Match, 429/`Retry-After`, timeout, reintentos solo en `GET`/`HEAD` o mutaciones
   explícitamente idempotentes, token ausente fail-closed y `client_credentials` `Unsupported`.
-- Fugas: `Debug`/`Display` de secretos, errores de red/token y logs no contienen tokens, códigos,
+- Fugas: `Debug` de secretos, errores de red/token y logs no contienen tokens, códigos,
   cookies ni cuerpos completos.
 - Conformidad: los mismos fixtures neutrales se ejecutan en Rust y futuros adaptadores.
 

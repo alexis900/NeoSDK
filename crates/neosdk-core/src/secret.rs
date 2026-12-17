@@ -5,8 +5,16 @@ use std::fmt;
 use zeroize::Zeroize as _;
 
 /// A sensitive string whose `Debug` representation is redacted.
-#[derive(Clone, Default, PartialEq, Eq)]
+#[derive(Clone, Default)]
 pub struct SecretString(String);
+
+impl PartialEq for SecretString {
+    fn eq(&self, other: &Self) -> bool {
+        crate::crypto::constant_time_eq(self.0.as_bytes(), other.0.as_bytes())
+    }
+}
+
+impl Eq for SecretString {}
 
 impl SecretString {
     /// Wraps a value that must not be logged.
@@ -63,5 +71,7 @@ mod tests {
         assert_eq!(secret.expose_secret(), "do-not-print");
         assert!(!secret.is_empty());
         assert!(SecretString::default().is_empty());
+        assert_eq!(SecretString::new("same"), SecretString::new("same"));
+        assert_ne!(SecretString::new("same"), SecretString::new("other"));
     }
 }

@@ -88,12 +88,13 @@ fn validate_common(
 /// Returns [`ConfigError`] when the URL is invalid, uses credentials, has a
 /// query/fragment or uses an insecure scheme outside explicit loopback.
 pub fn parse_issuer(value: &str, allow_loopback_http: bool) -> Result<String, ConfigError> {
-    let trimmed = value.trim().trim_end_matches('/');
+    let trimmed = value.trim();
     let url = validate_common("issuer", trimmed, allow_loopback_http, false)?;
-    let mut normalized = url.as_str().trim_end_matches('/').to_owned();
-    if normalized.is_empty() {
-        normalized = url.origin().ascii_serialization();
-    }
+    let normalized = if url.path() == "/" {
+        url.origin().ascii_serialization()
+    } else {
+        url.as_str().to_owned()
+    };
     Ok(normalized)
 }
 
@@ -132,7 +133,20 @@ pub fn parse_redirect_uri(
     allow_loopback_http: bool,
     allow_custom_scheme: bool,
 ) -> Result<Url, ConfigError> {
-    let url = Url::parse(value.trim()).map_err(|_| ConfigError::InvalidUrl {
+    let trimmed = value.trim();
+    if trimmed.bytes().any(|byte| byte.is_ascii_control()) {
+        return Err(ConfigError::InvalidValue {
+            field: "redirect_uri",
+            reason: "must not contain control characters",
+        });
+    }
+    if contains_wildcard(trimmed) {
+        return Err(ConfigError::InvalidValue {
+            field: "redirect_uri",
+            reason: "must not contain wildcards",
+        });
+    }
+    let url = Url::parse(trimmed).map_err(|_| ConfigError::InvalidUrl {
         field: "redirect_uri",
     })?;
     if !url.username().is_empty() || url.password().is_some() {
@@ -148,7 +162,13 @@ pub fn parse_redirect_uri(
         });
     }
     match url.scheme() {
-        "https" => {}
+        "https" => {
+            if url.host().is_none() {
+                return Err(ConfigError::InvalidUrl {
+                    field: "redirect_uri",
+                });
+            }
+        }
         "http" => {
             if !allow_loopback_http || !is_loopback_host(url.host()) {
                 return Err(ConfigError::InvalidValue {
@@ -157,7 +177,14 @@ pub fn parse_redirect_uri(
                 });
             }
         }
-        _ if allow_custom_scheme && !url.scheme().is_empty() => {}
+        scheme if allow_custom_scheme && is_safe_native_scheme(scheme) => {
+            if url.host().is_none() && url.path().is_empty() {
+                return Err(ConfigError::InvalidValue {
+                    field: "redirect_uri",
+                    reason: "native redirect must include a host or path",
+                });
+            }
+        }
         _ => {
             return Err(ConfigError::InvalidValue {
                 field: "redirect_uri",
@@ -172,6 +199,37 @@ pub fn parse_redirect_uri(
         });
     }
     Ok(url)
+}
+
+fn contains_wildcard(value: &str) -> bool {
+    value.contains('*') || value.to_ascii_lowercase().contains("%2a")
+}
+
+fn is_safe_native_scheme(scheme: &str) -> bool {
+    !matches!(
+        scheme,
+        "javascript"
+            | "data"
+            | "file"
+            | "vbscript"
+            | "blob"
+            | "about"
+            | "mailto"
+            | "tel"
+            | "sms"
+            | "intent"
+            | "jar"
+            | "view-source"
+            | "chrome"
+            | "chrome-extension"
+            | "resource"
+            | "moz-extension"
+            | "filesystem"
+            | "ws"
+            | "wss"
+            | "ftp"
+            | "gopher"
+    )
 }
 
 #[cfg(test)]
@@ -203,6 +261,24 @@ mod tests {
         assert!(parse_redirect_uri("neosdk://callback", false, true).is_ok());
         assert!(parse_redirect_uri("https://app.example.test/cb#frag", false, false).is_err());
         assert!(parse_redirect_uri("https://user@app.example.test/cb", false, false).is_err());
+        assert!(parse_redirect_uri("https://app.example.test/cb/*", false, false).is_err());
+        assert!(parse_redirect_uri("https://app.example.test/cb?x=*", false, false).is_err());
+        assert!(parse_redirect_uri("javascript:alert(1)", false, true).is_err());
+        assert!(parse_redirect_uri("data:text/html,hi", false, true).is_err());
+        assert!(parse_redirect_uri("file:///etc/passwd", false, true).is_err());
+        assert!(parse_redirect_uri("neosdk://callback", false, true).is_ok());
+    }
+
+    #[test]
+    fn issuer_preserves_non_root_paths_and_trailing_slash() {
+        assert_eq!(
+            parse_issuer("https://id.example.test/tenant/", false).expect("path issuer"),
+            "https://id.example.test/tenant/"
+        );
+        assert_eq!(
+            parse_issuer("https://id.example.test/tenant", false).expect("path issuer"),
+            "https://id.example.test/tenant"
+        );
     }
 
     #[test]

@@ -26,6 +26,8 @@ pub struct NeoIdConfig {
     pub organization: Option<String>,
     /// Stable organization id enforced on every login.
     pub expected_organization_id: Option<OrganizationId>,
+    /// Whether to request the `offline_access` scope for refresh tokens.
+    pub request_offline_access: bool,
     /// HTTP client configuration.
     pub http: HttpClientConfig,
     /// Allow loopback HTTP redirect URIs (native/development).
@@ -46,6 +48,7 @@ impl fmt::Debug for NeoIdConfig {
             .field("application_permissions", &self.application_permissions)
             .field("organization", &self.organization)
             .field("expected_organization_id", &self.expected_organization_id)
+            .field("request_offline_access", &self.request_offline_access)
             .finish_non_exhaustive()
     }
 }
@@ -59,6 +62,7 @@ impl NeoIdConfig {
         client_auth: ClientAuth,
         redirect_uri: impl Into<String>,
     ) -> Self {
+        let request_offline_access = !matches!(client_auth, ClientAuth::Public);
         Self {
             issuer: issuer.into(),
             client_id: client_id.into(),
@@ -68,6 +72,7 @@ impl NeoIdConfig {
             application_permissions: Vec::new(),
             organization: None,
             expected_organization_id: None,
+            request_offline_access,
             http: HttpClientConfig::default(),
             allow_loopback_redirect: false,
             allow_custom_scheme_redirect: false,
@@ -105,6 +110,16 @@ impl NeoIdConfig {
         self
     }
 
+    /// Enables or disables requesting `offline_access`.
+    ///
+    /// Confidential clients request it by default; public/native clients do
+    /// not unless explicitly enabled.
+    #[must_use]
+    pub fn with_offline_access(mut self, enabled: bool) -> Self {
+        self.request_offline_access = enabled;
+        self
+    }
+
     /// Sets HTTP options.
     #[must_use]
     pub fn with_http(mut self, http: HttpClientConfig) -> Self {
@@ -128,19 +143,16 @@ impl NeoIdConfig {
     pub fn to_oidc_config(&self) -> Result<OidcConfig, SdkError> {
         let mut scopes = BASE_SCOPES
             .iter()
+            .filter(|scope| **scope != "offline_access" || self.request_offline_access)
             .map(|scope| (*scope).to_owned())
             .collect::<Vec<_>>();
         let mut seen = scopes.clone();
         for permission in &self.application_permissions {
             let trimmed = permission.trim();
-            if trimmed.is_empty()
-                || trimmed
-                    .bytes()
-                    .any(|byte| byte.is_ascii_whitespace() || byte.is_ascii_control())
-            {
+            if !is_application_permission(trimmed) {
                 return Err(ConfigError::InvalidValue {
                     field: "application_permissions",
-                    reason: "permissions must be non-empty tokens without whitespace",
+                    reason: "permissions must use the <app>.* token format",
                 }
                 .into());
             }
@@ -179,6 +191,30 @@ impl NeoIdConfig {
         }
         Ok(config)
     }
+}
+
+fn is_application_permission(permission: &str) -> bool {
+    let mut segments = permission.split('.');
+    let Some(first) = segments.next() else {
+        return false;
+    };
+    if first.is_empty() || !is_permission_segment(first) {
+        return false;
+    }
+    let mut count = 1;
+    for segment in segments {
+        if segment.is_empty() || !is_permission_segment(segment) {
+            return false;
+        }
+        count += 1;
+    }
+    count >= 2
+}
+
+fn is_permission_segment(segment: &str) -> bool {
+    segment
+        .bytes()
+        .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-'))
 }
 
 #[cfg(test)]
@@ -236,6 +272,33 @@ mod tests {
             .to_oidc_config()
             .is_err()
         );
+        assert!(
+            NeoIdConfig {
+                application_permissions: vec!["notaprefixedpermission".to_owned()],
+                ..base.clone()
+            }
+            .to_oidc_config()
+            .is_err()
+        );
+        let public_default = NeoIdConfig::new(
+            "https://id.example.test",
+            "neohub",
+            ClientAuth::Public,
+            "https://hub.example.test/cb",
+        );
+        let oidc = public_default.to_oidc_config().expect("oidc config");
+        assert!(!oidc.scopes.iter().any(|scope| scope == "offline_access"));
+        let public_explicit = public_default.with_offline_access(true);
+        let oidc = public_explicit.to_oidc_config().expect("oidc config");
+        assert!(oidc.scopes.iter().any(|scope| scope == "offline_access"));
+        let confidential = NeoIdConfig::new(
+            "https://id.example.test",
+            "neohub",
+            ClientAuth::ConfidentialSecret(SecretString::new("secret")),
+            "https://hub.example.test/cb",
+        );
+        let oidc = confidential.to_oidc_config().expect("oidc config");
+        assert!(oidc.scopes.iter().any(|scope| scope == "offline_access"));
         assert!(
             NeoIdConfig {
                 organization: Some("bad org".to_owned()),

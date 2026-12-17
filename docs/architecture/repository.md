@@ -1,6 +1,6 @@
 # Diseño del repositorio
 
-## Estado actual (F2 y F3 completados, 0.3.0)
+## Estado actual (F2 y F3 completados, 0.3.1)
 
 Existe el workspace Rust con `crates/neosdk-{core,http,oidc,neoid,session,neoserver}` y la
 fachada `neosdk`, `fixtures/`, `tools/conformance`, tres ejemplos, `xtask` y la CI. NeoHub es el
@@ -29,7 +29,7 @@ NeoSDK/
 │   ├── neosdk-http/           # cliente HTTP seguro
 │   ├── neosdk-oidc/           # RP OIDC/OAuth 2.0 genérico
 │   ├── neosdk-neoid/          # perfil NeoID y claims/permisos
-│   ├── neosdk-session/        # cookies, CSRF, tokens opacos, cifrado de secretos
+│   ├── neosdk-session/        # cookies, CSRF y tokens opacos
 │   └── neosdk-neoserver/      # cliente NeoServer opcional
 │
 ├── fixtures/
@@ -41,8 +41,8 @@ NeoSDK/
 │   └── conformance/           # ejecutor Rust de fixtures y arnés de OP simulado
 │
 ├── examples/
-│   ├── axum-confidential/     # backend con sesión de aplicación y PKCE
-│   ├── native-public-pkce/    # app/backend que canjea con verifier (sin secreto)
+│   ├── confidential-backend/  # backend confidencial con PKCE
+│   ├── public-native-backend/ # flujo nativo público/backend que canjea con verifier
 │   └── neoserver-client/      # cliente opcional con capabilities/errores
 │
 ├── docs/
@@ -69,15 +69,15 @@ NeoSDK/
 │       └── logo-wide.svg
 │
 └── .github/
-    ├── workflows/ci.yml       # fmt, clippy, test, conformance, deny, docs, release (F1)
-    ├── ISSUE_TEMPLATE/        # issue con objetivo/criterios de aceptación
-    └── pull_request_template.md
+    └── workflows/
+        ├── ci.yml             # fmt, clippy, test, conformance, deny y docs
+        └── release.yml        # verificación y release de tags vX.Y.Z
 ```
 
 No se crean directorios vacíos artificiales ni capas que no tengan un responsable claro. F1 ya
 está implementado: existen `crates/` (core, http, oidc, neoid y fachada), `fixtures/`,
 `tools/conformance`, `examples/`, `xtask/` y `.github/workflows/ci.yml`. `session` está en
-0.2.0 y `neoserver` se añadió en 0.3.0.
+0.2.0, `neoserver` se añadió en 0.3.0 y `0.3.1` corrige la auditoría de seguridad.
 
 ## Responsabilidad de cada directorio
 
@@ -90,7 +90,7 @@ está implementado: existen `crates/` (core, http, oidc, neoid y fachada), `fixt
 | `examples/` | Ejemplos compilables y mínimos por caso de uso | Framework de aplicación completo ni configuración de producción |
 | `docs/` | Propósito, arquitectura, integraciones, seguridad, operación y ADRs | Documentación autogenerada que sustituya al código |
 | `docs/adr/` | Decisiones con contexto, decisión y consecuencias | Notas de reunión sin decisión |
-| `.github/` | CI/CD, plantillas de issue/PR y política de contribución | Secretos, runners autohospedados no documentados |
+| `.github/` | Workflows de CI/CD | Secretos, runners autohospedados no documentados |
 | Raíz | Gobierno del repo, licencia, changelog, seguridad | Código de aplicación |
 
 ## Elección del repositorio único por workspace

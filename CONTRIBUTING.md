@@ -24,22 +24,18 @@ Gracias por contribuir. Este documento fija el flujo de trabajo; las reglas téc
 
 1. Abre o toma una issue con criterios de aceptación.
 2. Crea una rama desde `main` con el prefijo adecuado.
-3. Implementa y añade tests; en fase 0 (diseño) solo documentos y ADRs.
+3. Implementa y añade tests.
 4. Verifica localmente todo lo aplicable:
 
    ```bash
-   # Cuando exista código (F1):
    cargo fmt --all --check
    cargo clippy --workspace --all-targets --all-features -- -D warnings
    cargo test --workspace --all-features
-   cargo run -p xtask -- check-arch
-   cargo run -p xtask -- check-lines
+   cargo run -p neosdk-conformance -- fixtures
+   cargo run -p xtask -- check
    cargo deny check
-   cargo doc --workspace --no-deps
+   RUSTDOCFLAGS="-D warnings" cargo doc --workspace --all-features --no-deps
    ```
-
-   En fase 0, revisa enlaces internos, coherencia con los ADRs y que no se haya introducido
-   código ni promesas no validadas.
 5. Abre el PR describiendo qué cambia y dónde se verificó; referencia `Fixes #N` si cierra la
    issue. No hagas push de secretos ni de artefactos generados.
 
@@ -54,11 +50,12 @@ Conventional Commits: `<type>(<scope>): <description>`.
 - Referencias: `Refs: #N`, `Fixes #N`, `Closes #N`.
 - No menciones herramientas de IA en el mensaje.
 
-## Código (cuando exista)
+## Código
 
 - Rust edition 2024, MSRV 1.90, `unsafe_code = "forbid"`, `missing_docs = "warn"`.
 - Dependencias mínimas y mantenidas; justificar cualquier dependencia nueva en el PR.
-- No exponer tipos de terceros en la API pública sin acuerdo previo.
+- No exponer tipos de terceros en la API pública sin acuerdo previo; las excepciones
+  contractuales actuales son `url::Url` y `serde_json::Value`.
 - Documentación en español; identificadores y código en inglés.
 - Cada crate respeta la dirección de dependencias de
   [docs/architecture/modules.md](docs/architecture/modules.md); una arista nueva exige

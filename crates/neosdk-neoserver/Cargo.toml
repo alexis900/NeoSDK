@@ -15,7 +15,7 @@ url.workspace = true
 
 [dev-dependencies]
 axum.workspace = true
-tokio.workspace = true
+tokio = { workspace = true, features = ["rt-multi-thread", "macros", "net"] }
 
 [lints]
 workspace = true

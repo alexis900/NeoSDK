@@ -74,8 +74,12 @@ impl fmt::Debug for OidcConfig {
             .field("post_logout_redirect_uri", &self.post_logout_redirect_uri)
             .field("scopes", &self.scopes)
             .field(
-                "extra_authorization_params",
-                &self.extra_authorization_params,
+                "extra_authorization_param_names",
+                &self
+                    .extra_authorization_params
+                    .iter()
+                    .map(|(key, _)| key.as_str())
+                    .collect::<Vec<_>>(),
             )
             .finish_non_exhaustive()
     }
@@ -158,11 +162,11 @@ impl OidcConfig {
         if self
             .client_id
             .bytes()
-            .any(|byte| byte.is_ascii_whitespace() || byte.is_ascii_control())
+            .any(|byte| byte.is_ascii_whitespace() || byte.is_ascii_control() || byte == b':')
         {
             return Err(ConfigError::InvalidValue {
                 field: "client_id",
-                reason: "must not contain whitespace or control characters",
+                reason: "must not contain whitespace, control characters or ':'",
             }
             .into());
         }
@@ -313,6 +317,14 @@ mod tests {
         assert!(
             OidcConfig {
                 issuer: "http://id.example.test".to_owned(),
+                ..ok.clone()
+            }
+            .validate()
+            .is_err()
+        );
+        assert!(
+            OidcConfig {
+                client_id: "bad:client".to_owned(),
                 ..ok
             }
             .validate()

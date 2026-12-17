@@ -16,7 +16,7 @@ url.workspace = true
 axum.workspace = true
 base64.workspace = true
 jsonwebtoken.workspace = true
-tokio.workspace = true
+tokio = { workspace = true, features = ["rt-multi-thread", "macros", "net"] }
 
 [lints]
 workspace = true

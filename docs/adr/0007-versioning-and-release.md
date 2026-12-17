@@ -18,8 +18,9 @@ en sus proyectos.
    estable. Tags `vX.Y.Z` y releases desde `main` con notas.
 2. **MSRV declarada** y probada en CI; subirla se documenta. Toolchain fijada en repo (Rust 1.90
    inicial, edition 2024).
-3. **API pública estable** en la fachada y crates públicos; tipos internos y de terceros no se
-   filtran. Añadir campos a DTOs de salida es compatible; cambiar semántica de seguridad/errores
+3. **API pública estable** en la fachada y crates públicos; tipos internos no se filtran y de
+   terceros solo las excepciones contractuales `url::Url` y `serde_json::Value` (fijadas por la
+   versión del workspace). Añadir campos a DTOs de salida es compatible; cambiar semántica de seguridad/errores
    o retirar API exige versión mayor, ADR y periodo de deprecación (un release menor mínimo, dos
    cuando sea posible).
 4. **Versiones de contrato separadas**: versión del SDK Rust, versión del perfil OIDC/NeoID
@@ -29,7 +30,7 @@ en sus proyectos.
    tags de Git y docs.rs/rustdoc; consumidores fijan versión SemVer y lockfile. No se consume una
    rama móvil ni un submódulo editable. Ejemplos fijados al release.
 6. **Publicación solo desde CI** en tag verificado, con permisos mínimos y sin secretos en el
-   repo; `cargo semver-checks` antes de retirar APIs o en 1.0.
+   repo; `cargo semver-checks` queda previsto antes de retirar APIs o en 1.0 cuando esté en CI.
 7. Si en el futuro hay paquetes TypeScript/Kotlin, tendrán su propio registro y versión, y
    declararán la versión de contrato/`neosdk` compatible y sus fixtures de conformidad.
 

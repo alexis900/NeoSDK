@@ -6,14 +6,18 @@ use neosdk_core::{
 use neosdk_oidc::{IdTokenClaims, UserInfo};
 use serde_json::Value;
 
+const MAX_CLOCK_SKEW_SECONDS: i64 = 60;
+
 /// Authenticated NeoID identity.
 pub type NeoIdIdentity = Principal;
 
 /// Builds an identity from ID token claims and optional UserInfo.
 ///
 /// UserInfo takes precedence for current organization membership, permissions
-/// and profile claims; the validated ID token supplies assurance and session
-/// identifiers. Subject and organization must agree when both are present.
+/// and profile claims; the validated ID token is the sole source of assurance
+/// values (`aal`, `amr`, `auth_time`) and session identifiers. Subject and
+/// organization must agree when both are present, and `org`/`org_id` must be
+/// supplied as a coherent pair by one source.
 ///
 /// # Errors
 ///
@@ -29,7 +33,7 @@ pub fn identity_from_claims(
         return Err(neosdk_core::ProtocolError::InvalidResponse.into());
     }
     if let Some(info) = userinfo
-        && info.subject != subject
+        && info.subject.trim() != subject
     {
         return Err(neosdk_core::ProtocolError::InvalidResponse.into());
     }
@@ -47,12 +51,16 @@ pub fn identity_from_claims(
     {
         return Err(neosdk_core::ProtocolError::InvalidResponse.into());
     }
-    let org_slug = info_org.or(claims_org);
-    let org_id_raw = info_org_id.or(claims_org_id);
-    let (Some(org_slug), Some(org_id_raw)) = (org_slug, org_id_raw) else {
-        return Err(neosdk_core::ProtocolError::InvalidResponse.into());
+    let (org_slug, org_id_raw) = match (info_org, info_org_id) {
+        (Some(slug), Some(id)) => (slug, id),
+        (None, None) => match (claims_org, claims_org_id) {
+            (Some(slug), Some(id)) => (slug, id),
+            _ => return Err(neosdk_core::ProtocolError::InvalidResponse.into()),
+        },
+        _ => return Err(neosdk_core::ProtocolError::InvalidResponse.into()),
     };
     let organization_id: OrganizationId = org_id_raw
+        .trim()
         .parse()
         .map_err(|_| neosdk_core::ProtocolError::InvalidResponse)?;
     if let Some(expected) = expected_organization
@@ -60,37 +68,28 @@ pub fn identity_from_claims(
     {
         return Err(SdkError::OrganizationScope);
     }
-    if org_slug.trim().is_empty() {
-        return Err(neosdk_core::ProtocolError::InvalidResponse.into());
-    }
+    let org_slug = normalize_slug(org_slug)?;
+    let assurance = assurance_from_claims(claims)?;
 
     let permissions = match userinfo {
         Some(info) => info.claim_strings("permissions"),
         None => claims.claim_strings("permissions"),
     };
-    let mut assurance = assurance_from_claims(claims);
-    if let Some(info) = userinfo {
-        if let Some(aal) = info.extra.get("aal").and_then(Value::as_i64) {
-            assurance.aal = i16::try_from(aal).unwrap_or(0);
+    let (email, email_verified) = match userinfo {
+        Some(info) if info.email.is_some() || info.email_verified.is_some() => {
+            (info.email.clone(), info.email_verified)
         }
-        let userinfo_amr = info.claim_strings("amr");
-        if !userinfo_amr.is_empty() {
-            assurance.amr = userinfo_amr;
-        }
-        if let Some(auth_time) = info.extra.get("auth_time").and_then(Value::as_i64) {
-            assurance.auth_time = Some(auth_time);
-        }
-    }
+        _ => (
+            claims.claim_str("email").map(str::to_owned),
+            claims.claim("email_verified").and_then(Value::as_bool),
+        ),
+    };
     let profile = Profile {
         name: userinfo
             .and_then(|info| info.name.clone())
             .or_else(|| claims.claim_str("name").map(str::to_owned)),
-        email: userinfo
-            .and_then(|info| info.email.clone())
-            .or_else(|| claims.claim_str("email").map(str::to_owned)),
-        email_verified: userinfo
-            .and_then(|info| info.email_verified)
-            .or_else(|| claims.claim("email_verified").and_then(Value::as_bool)),
+        email,
+        email_verified,
         picture: userinfo
             .and_then(|info| info.picture.clone())
             .or_else(|| claims.claim_str("picture").map(str::to_owned)),
@@ -102,7 +101,7 @@ pub fn identity_from_claims(
         subject: neosdk_core::Subject::new(subject),
         organization: Organization {
             id: organization_id,
-            slug: org_slug.to_owned(),
+            slug: org_slug,
         },
         permissions: PermissionSet::new(permissions),
         assurance,
@@ -115,7 +114,8 @@ pub fn identity_from_claims(
 ///
 /// # Errors
 ///
-/// Returns [`SdkError::Protocol`] for missing organization claims.
+/// Returns [`SdkError::Protocol`] for missing organization claims or
+/// [`SdkError::OrganizationScope`] when the expected organization differs.
 pub fn identity_from_userinfo(
     info: &UserInfo,
     expected_organization: Option<&OrganizationId>,
@@ -131,6 +131,7 @@ pub fn identity_from_userinfo(
         return Err(neosdk_core::ProtocolError::InvalidResponse.into());
     };
     let organization_id: OrganizationId = org_id_raw
+        .trim()
         .parse()
         .map_err(|_| neosdk_core::ProtocolError::InvalidResponse)?;
     if let Some(expected) = expected_organization
@@ -138,24 +139,16 @@ pub fn identity_from_userinfo(
     {
         return Err(SdkError::OrganizationScope);
     }
-    if org_slug.trim().is_empty() {
-        return Err(neosdk_core::ProtocolError::InvalidResponse.into());
-    }
-    let mut assurance = Assurance::default();
-    if let Some(aal) = info.extra.get("aal").and_then(Value::as_i64) {
-        assurance.aal = i16::try_from(aal).unwrap_or(0);
-    }
-    assurance.amr = info.claim_strings("amr");
-    assurance.auth_time = info.extra.get("auth_time").and_then(Value::as_i64);
+    let org_slug = normalize_slug(org_slug)?;
     Ok(Principal {
         subject: neosdk_core::Subject::new(subject),
         organization: Organization {
             id: organization_id,
-            slug: org_slug.to_owned(),
+            slug: org_slug,
         },
         permissions: PermissionSet::new(info.claim_strings("permissions")),
-        assurance,
-        provider_session_id: info.claim_str("sid").map(str::to_owned),
+        assurance: Assurance::default(),
+        provider_session_id: None,
         profile: Profile {
             name: info.name.clone(),
             email: info.email.clone(),
@@ -166,24 +159,77 @@ pub fn identity_from_userinfo(
     })
 }
 
-fn assurance_from_claims(claims: &IdTokenClaims) -> Assurance {
-    let aal = claims
-        .claim("aal")
-        .and_then(Value::as_i64)
-        .and_then(|value| i16::try_from(value).ok())
-        .or_else(|| {
-            claims
-                .acr
-                .as_deref()
-                .and_then(|acr| acr.strip_prefix("urn:neoid:aal"))
-                .and_then(|level| level.parse::<i16>().ok())
-        })
-        .unwrap_or(0);
-    Assurance {
+fn normalize_slug(slug: &str) -> Result<String, SdkError> {
+    let trimmed = slug.trim();
+    if trimmed.is_empty()
+        || trimmed
+            .bytes()
+            .any(|byte| byte.is_ascii_control() || byte.is_ascii_whitespace())
+    {
+        return Err(neosdk_core::ProtocolError::InvalidResponse.into());
+    }
+    Ok(trimmed.to_owned())
+}
+
+fn assurance_from_claims(claims: &IdTokenClaims) -> Result<Assurance, SdkError> {
+    let aal = if claims.claim("aal").is_some() {
+        parse_aal_value(claims.claim("aal"))?
+    } else {
+        let acr_aal = claims
+            .acr
+            .as_deref()
+            .and_then(|acr| acr.strip_prefix("urn:neoid:aal"))
+            .map(parse_acr_level)
+            .transpose()?;
+        acr_aal.unwrap_or(0)
+    };
+    let auth_time = parse_auth_time(claims.auth_time)?;
+    Ok(Assurance {
         aal,
         amr: claims.amr.clone(),
-        auth_time: claims.auth_time,
+        auth_time,
+    })
+}
+
+fn parse_acr_level(level: &str) -> Result<i16, SdkError> {
+    let parsed = level
+        .parse::<i64>()
+        .map_err(|_| neosdk_core::ProtocolError::InvalidResponse)?;
+    checked_aal(parsed)
+}
+
+fn parse_aal_value(value: Option<&Value>) -> Result<i16, SdkError> {
+    match value {
+        None | Some(Value::Null) => Ok(0),
+        Some(value) => {
+            let parsed = value
+                .as_i64()
+                .ok_or(neosdk_core::ProtocolError::InvalidResponse)?;
+            checked_aal(parsed)
+        }
     }
+}
+
+fn checked_aal(value: i64) -> Result<i16, SdkError> {
+    if !(0..=i64::from(i16::MAX)).contains(&value) {
+        return Err(neosdk_core::ProtocolError::InvalidResponse.into());
+    }
+    i16::try_from(value).map_err(|_| neosdk_core::ProtocolError::InvalidResponse.into())
+}
+
+fn parse_auth_time(timestamp: Option<i64>) -> Result<Option<i64>, SdkError> {
+    let Some(timestamp) = timestamp else {
+        return Ok(None);
+    };
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |duration| {
+            i64::try_from(duration.as_secs()).unwrap_or(i64::MAX)
+        });
+    if timestamp < 0 || timestamp > now.saturating_add(MAX_CLOCK_SKEW_SECONDS) {
+        return Err(neosdk_core::ProtocolError::InvalidResponse.into());
+    }
+    Ok(Some(timestamp))
 }
 
 #[cfg(test)]
@@ -191,7 +237,7 @@ mod tests {
     use neosdk_core::{OrganizationId, SdkError};
     use neosdk_oidc::{IdTokenClaims, UserInfo};
 
-    use super::identity_from_claims;
+    use super::{identity_from_claims, identity_from_userinfo};
 
     fn claims() -> IdTokenClaims {
         serde_json::from_str(
@@ -277,6 +323,69 @@ mod tests {
         claims.extra.remove("aal");
         let identity = identity_from_claims(&claims, None, None).expect("identity");
         assert_eq!(identity.assurance.aal, 2);
+        assert_eq!(identity.organization.slug, "homelab");
+    }
+
+    #[test]
+    fn keeps_email_and_verified_flag_from_the_same_source() {
+        let mut token = claims();
+        token
+            .extra
+            .insert("email_verified".to_owned(), serde_json::json!(true));
+        let mut info = userinfo();
+        info.email = Some("new@example.test".to_owned());
+        info.email_verified = None;
+        let identity = identity_from_claims(&token, Some(&info), None).expect("identity");
+        assert_eq!(identity.profile.email.as_deref(), Some("new@example.test"));
+        assert_eq!(identity.profile.email_verified, None);
+
+        let mut info_missing = userinfo();
+        info_missing.email = None;
+        info_missing.email_verified = None;
+        let identity = identity_from_claims(&token, Some(&info_missing), None).expect("identity");
+        assert_eq!(identity.profile.email.as_deref(), Some("ada@example.test"));
+        assert_eq!(identity.profile.email_verified, Some(true));
+    }
+
+    #[test]
+    fn does_not_trust_userinfo_for_assurance() {
+        let info: UserInfo = serde_json::from_str(
+            r#"{
+                "sub":"0190f2f4-0000-7000-8000-000000000001",
+                "org":"homelab",
+                "org_id":"0190f2f4-0000-7000-8000-000000000002",
+                "aal":4,
+                "amr":["passkey"],
+                "auth_time":1500
+            }"#,
+        )
+        .expect("userinfo");
+        let identity = identity_from_claims(&claims(), Some(&info), None).expect("identity");
+        assert_eq!(identity.assurance.aal, 2);
+        assert_eq!(identity.assurance.amr, vec!["pwd", "totp"]);
+        assert_eq!(identity.assurance.auth_time, Some(900));
+    }
+
+    #[test]
+    fn rejects_negative_assurance_and_slug_with_controls() {
+        let mut bad = claims();
+        bad.extra.insert("aal".to_owned(), serde_json::json!(-1));
+        assert!(identity_from_claims(&bad, None, None).is_err());
+
+        let mut bad_slug = claims();
+        bad_slug
+            .extra
+            .insert("org".to_owned(), serde_json::json!("home\nlab"));
+        assert!(identity_from_claims(&bad_slug, None, None).is_err());
+
+        let mut info = userinfo();
+        info.subject = format!(" {} ", info.subject);
+        assert!(identity_from_claims(&claims(), Some(&info), None).is_ok());
+
+        let mut info = userinfo();
+        info.extra
+            .insert("org".to_owned(), serde_json::json!(" homelab "));
+        let identity = identity_from_userinfo(&info, None).expect("userinfo identity");
         assert_eq!(identity.organization.slug, "homelab");
     }
 }

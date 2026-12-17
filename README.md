@@ -4,7 +4,7 @@
   <img src="docs/assets/logo-wide.svg" alt="NeoSDK" width="640">
 </p>
 
-**Estado:** F2 y F3 completados (`0.3.0`): workspace Rust con `core`, `http`, `oidc`, `neoid`,
+**Estado:** F2 y F3 completados (`0.3.1`): workspace Rust con `core`, `http`, `oidc`, `neoid`,
 `session`, `neoserver` y fachada `neosdk`; fixtures de conformidad, ejemplos y CI. **NeoHub** es el
 piloto F2 y **NeoDNS** el segundo consumidor migrado a `neosdk::neoid` + `neosdk::session`; el
 cliente opcional de NeoServer está validado por NeoHub H7 y NeoDNS. No hay paquetes publicados
@@ -107,7 +107,7 @@ NeoID si el despliegue lo configura.
 ```text
 NeoSDK/
 ├── README.md / CHANGELOG.md / CONTRIBUTING.md / SECURITY.md / AGENTS.md / LICENSE
-├── Cargo.toml                 # workspace Rust (0.3.0, edition 2024)
+├── Cargo.toml                 # workspace Rust (0.3.1, edition 2024)
 ├── crates/
 │   ├── neosdk-core/           # errores, config, secretos, cripto, tipos
 │   ├── neosdk-http/           # cliente HTTP seguro, reintentos, problem+json
@@ -121,7 +121,7 @@ NeoSDK/
 ├── examples/                  # backend confidencial, flujo nativo y cliente NeoServer
 ├── xtask/                     # check-arch y check-lines
 ├── docs/                      # propósito, arquitectura, integraciones, seguridad, ADRs
-└── .github/workflows/ci.yml
+└── .github/workflows/ (ci.yml, release.yml)
 ```
 
 `neosdk-neoserver` es opt-in y no lo importa ningún otro módulo salvo la fachada cuando se activa
@@ -135,10 +135,9 @@ cargo fmt --all --check
 cargo clippy --workspace --all-targets --all-features -- -D warnings
 cargo test --workspace --all-features
 cargo run -q -p neosdk-conformance -- fixtures
-cargo run -q -p xtask -- check-arch
-cargo run -q -p xtask -- check-lines
+cargo run -q -p xtask -- check
 cargo deny check
-RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps
+RUSTDOCFLAGS="-D warnings" cargo doc --workspace --all-features --no-deps
 ```
 
 ## Uso

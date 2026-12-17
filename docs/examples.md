@@ -1,7 +1,7 @@
 # Ejemplos de integración
 
 Los ejemplos compilables están en `examples/` y participan en la CI. Los fragmentos siguientes
-reflejan la API real de F1 (`0.1.0`).
+reflejan la API real de `0.3.1`.
 
 ## 1. Backend con cliente confidencial y sesión propia (NeoHub / NeoDNS / NeoStore)
 
@@ -104,11 +104,10 @@ match NeoIdClient::client_credentials() {
 
 ```rust
 use neosdk::http::{HttpClient, HttpClientConfig, HttpMethod};
-use url::Url;
 
 let http = HttpClient::new(HttpClientConfig::default())?;
 let response = http
-    .request(HttpMethod::Get, Url::parse("https://server.home.arpa/v1/meta")?)
+    .request_url(HttpMethod::Get, "https://server.home.arpa/v1/meta")?
     .correlation_id("req-123")
     .send()
     .await?;
@@ -154,7 +153,8 @@ let client = NeoServerClient::new(
     NeoServerConfig::new("https://server.home.arpa/api")
         .with_http(HttpClientConfig {
             allow_loopback_http: false,
-            user_agent_product: "neohub/0.3.0".to_owned(),
+            max_response_bytes: neosdk::neoserver::DEFAULT_MAX_RESPONSE_BYTES,
+            user_agent_product: "neohub/0.3.1".to_owned(),
             ..HttpClientConfig::default()
         })
         .with_bearer(Arc::new(HostToken(Some(delegated_access_token)))),

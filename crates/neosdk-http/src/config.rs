@@ -70,15 +70,8 @@ impl HttpClientConfig {
                 reason: "must be between 1 byte and 16 MiB",
             });
         }
-        if self
-            .additional_root_ca_pem
-            .as_ref()
-            .is_some_and(|pem| pem.is_empty())
-        {
-            return Err(ConfigError::InvalidValue {
-                field: "http.additional_root_ca_pem",
-                reason: "must not be empty",
-            });
+        if let Some(pem) = self.additional_root_ca_pem.as_deref() {
+            validate_ca_pem(pem)?;
         }
         user_agent(&self.user_agent_product)?;
         self.retry.validate()?;
@@ -173,10 +166,14 @@ impl RetryPolicy {
                 reason: "must not exceed 5",
             });
         }
-        if self.max_retries > 0 && (self.base_delay.is_zero() || self.max_delay < self.base_delay) {
+        if self.max_retries > 0
+            && (self.base_delay.is_zero()
+                || self.max_delay < self.base_delay
+                || self.max_delay > Duration::from_secs(MAX_RETRY_AFTER_SECONDS))
+        {
             return Err(ConfigError::InvalidValue {
                 field: "http.retry.delay",
-                reason: "base delay must be positive and not exceed max delay",
+                reason: "base delay must be positive and delays at most 60s",
             });
         }
         Ok(())
@@ -222,22 +219,41 @@ impl RetryPolicy {
     #[must_use]
     pub fn delay(&self, attempt: u32, retry_after: Option<Duration>) -> Duration {
         if let Some(retry_after) = retry_after {
-            return retry_after.min(Duration::from_secs(60));
+            return retry_after.min(Duration::from_secs(MAX_RETRY_AFTER_SECONDS));
         }
         if self.base_delay.is_zero() {
             return Duration::ZERO;
         }
         let multiplier = 1_u32.checked_shl(attempt.min(8)).unwrap_or(256);
-        let base = self.base_delay.saturating_mul(multiplier);
-        let capped = base.min(self.max_delay);
-        let jitter_cap_ms = u64::try_from(capped.as_millis()).unwrap_or(u64::MAX) / 4;
+        let base = self
+            .base_delay
+            .saturating_mul(multiplier)
+            .min(self.max_delay);
+        let jitter_cap_ms = u64::try_from(base.as_millis()).unwrap_or(u64::MAX) / 4;
         let jitter_ms = if jitter_cap_ms == 0 {
             0
         } else {
             rand::thread_rng().gen_range(0..=jitter_cap_ms)
         };
-        capped.saturating_add(Duration::from_millis(jitter_ms))
+        base.saturating_sub(Duration::from_millis(jitter_ms))
     }
+}
+
+pub(crate) const MAX_RETRY_AFTER_SECONDS: u64 = 60;
+
+fn validate_ca_pem(pem: &[u8]) -> Result<(), ConfigError> {
+    let certificates =
+        reqwest::Certificate::from_pem_bundle(pem).map_err(|_| ConfigError::InvalidValue {
+            field: "http.additional_root_ca_pem",
+            reason: "invalid PEM root certificate",
+        })?;
+    if certificates.is_empty() {
+        return Err(ConfigError::InvalidValue {
+            field: "http.additional_root_ca_pem",
+            reason: "invalid PEM root certificate",
+        });
+    }
+    Ok(())
 }
 
 pub(crate) fn is_loopback_host(host: Option<Host<&str>>) -> bool {
@@ -299,6 +315,39 @@ mod tests {
             ..HttpClientConfig::default()
         };
         assert!(bad_user_agent.validate().is_err());
+        let malformed_ca = HttpClientConfig {
+            additional_root_ca_pem: Some(
+                b"-----BEGIN CERTIFICATE-----\nnot-base64!!!\n-----END CERTIFICATE-----".to_vec(),
+            ),
+            ..HttpClientConfig::default()
+        };
+        assert!(malformed_ca.validate().is_err());
+        let excessive_delay = RetryPolicy {
+            max_retries: 1,
+            base_delay: std::time::Duration::from_secs(120),
+            max_delay: std::time::Duration::from_secs(120),
+        };
+        assert!(excessive_delay.validate().is_err());
+    }
+
+    #[test]
+    fn retry_delay_is_bounded_and_jittered() {
+        let policy = RetryPolicy {
+            max_retries: 2,
+            base_delay: std::time::Duration::from_millis(5),
+            max_delay: std::time::Duration::from_millis(5),
+        };
+        let mut delays = std::collections::BTreeSet::new();
+        for _ in 0..100 {
+            let delay = policy.delay(2, None);
+            assert!(delay <= policy.max_delay);
+            delays.insert(delay);
+        }
+        assert!(delays.len() > 1);
+        assert_eq!(
+            policy.delay(0, Some(std::time::Duration::from_secs(3600))),
+            std::time::Duration::from_secs(60)
+        );
     }
 
     #[test]

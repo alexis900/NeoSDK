@@ -92,7 +92,9 @@ impl SessionCookieConfig {
     /// Returns [`ConfigError`] if the token contains unsafe cookie characters.
     pub fn session_cookie(&self, value: &str) -> Result<String, ConfigError> {
         validate_cookie_value(value)?;
-        Ok(self.cookie(&self.session_name, value, true, false))
+        let cookie = self.cookie(&self.session_name, value, true, false);
+        validate_cookie_length(&cookie)?;
+        Ok(cookie)
     }
 
     /// Builds the `Set-Cookie` value for the CSRF cookie.
@@ -102,7 +104,9 @@ impl SessionCookieConfig {
     /// Returns [`ConfigError`] if the token contains unsafe cookie characters.
     pub fn csrf_cookie(&self, value: &str) -> Result<String, ConfigError> {
         validate_cookie_value(value)?;
-        Ok(self.cookie(&self.csrf_name, value, false, false))
+        let cookie = self.cookie(&self.csrf_name, value, false, false);
+        validate_cookie_length(&cookie)?;
+        Ok(cookie)
     }
 
     /// Builds the `Set-Cookie` value that clears the session cookie.
@@ -133,14 +137,29 @@ impl SessionCookieConfig {
 }
 
 fn validate_cookie_value(value: &str) -> Result<(), ConfigError> {
-    if value.len() > 4096
-        || value
-            .bytes()
-            .any(|byte| byte.is_ascii_control() || matches!(byte, b';' | b' ' | b',' | b'"'))
+    if value.is_empty() || value.len() > 4096 {
+        return Err(ConfigError::InvalidValue {
+            field: "cookie.value",
+            reason: "must be a non-empty safe cookie token",
+        });
+    }
+    if value
+        .bytes()
+        .any(|byte| !(matches!(byte, 0x21 | 0x23..=0x2b | 0x2d..=0x3a | 0x3c..=0x5b | 0x5d..=0x7e)))
     {
         return Err(ConfigError::InvalidValue {
             field: "cookie.value",
-            reason: "must be a safe cookie token without separators or controls",
+            reason: "must contain only RFC 6265 cookie-octet characters",
+        });
+    }
+    Ok(())
+}
+
+fn validate_cookie_length(cookie: &str) -> Result<(), ConfigError> {
+    if cookie.len() > 4096 {
+        return Err(ConfigError::InvalidValue {
+            field: "cookie.value",
+            reason: "cookie header must not exceed 4096 bytes",
         });
     }
     Ok(())
@@ -149,25 +168,45 @@ fn validate_cookie_value(value: &str) -> Result<(), ConfigError> {
 /// Checks an `Origin` header against the exact expected origin.
 #[must_use]
 pub fn verify_origin(expected_origin: &str, provided: Option<&str>) -> bool {
-    !expected_origin.is_empty() && provided.is_some_and(|origin| origin == expected_origin)
+    !expected_origin.is_empty()
+        && !expected_origin.eq_ignore_ascii_case("null")
+        && provided.is_some_and(|origin| origin == expected_origin)
 }
 
 /// Validates a double-submit CSRF token (cookie, header and stored hash).
 #[must_use]
 pub fn verify_csrf(expected_hash: &[u8], cookie_token: &str, header_token: &str) -> bool {
-    if cookie_token.is_empty() || header_token.is_empty() || cookie_token != header_token {
-        return false;
-    }
-    constant_time_eq(expected_hash, &hash_token(header_token))
+    let tokens_match = constant_time_eq(cookie_token.as_bytes(), header_token.as_bytes());
+    let header_hash = hash_token(header_token);
+    let hash_matches = constant_time_eq(expected_hash, &header_hash);
+    !cookie_token.is_empty() && !header_token.is_empty() && tokens_match && hash_matches
 }
 
 /// Extracts one cookie value from a `Cookie` header by exact name.
 #[must_use]
 pub fn cookie_value<'a>(header: &'a str, name: &str) -> Option<&'a str> {
-    header.split(';').find_map(|part| {
-        let (key, value) = part.trim().split_once('=')?;
-        (key == name).then_some(value)
-    })
+    let mut found = None;
+    for part in header.split(';') {
+        let Some((key, value)) = part.trim().split_once('=') else {
+            continue;
+        };
+        if key != name {
+            continue;
+        }
+        if found.is_some() {
+            return None;
+        }
+        let value = value.trim();
+        let value = value
+            .strip_prefix('"')
+            .and_then(|inner| inner.strip_suffix('"'))
+            .unwrap_or(value);
+        if value.is_empty() {
+            return None;
+        }
+        found = Some(value);
+    }
+    found
 }
 
 #[cfg(test)]
@@ -209,6 +248,9 @@ mod tests {
         let config = SessionCookieConfig::new("neohub", true).expect("config");
         assert!(config.session_cookie("bad;value").is_err());
         assert!(config.session_cookie("bad\r\nvalue").is_err());
+        assert!(config.session_cookie("bad\\value").is_err());
+        assert!(config.session_cookie("bad\u{e9}").is_err());
+        assert!(config.session_cookie("").is_err());
     }
 
     #[test]
@@ -235,8 +277,18 @@ mod tests {
         ));
         assert!(!verify_origin("", Some("")));
         assert!(!verify_origin("https://hub.example", None));
+        assert!(!verify_origin("null", Some("null")));
         let header = "a=1; neohub_session=token; other=x";
         assert_eq!(cookie_value(header, "neohub_session"), Some("token"));
         assert_eq!(cookie_value(header, "session"), None);
+        assert_eq!(
+            cookie_value("neohub_session=\"quoted-token\"", "neohub_session"),
+            Some("quoted-token")
+        );
+        assert_eq!(
+            cookie_value("neohub_session=one; neohub_session=two", "neohub_session"),
+            None
+        );
+        assert_eq!(cookie_value("neohub_session=", "neohub_session"), None);
     }
 }

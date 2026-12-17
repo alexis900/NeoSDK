@@ -2,7 +2,11 @@
   "scope_cases": [
     {
       "name": "base_and_application_permissions",
-      "application_permissions": ["neohub.app.read", "neohub.app.read", "neohub.app.manage"],
+      "application_permissions": [
+        "neohub.app.read",
+        "neohub.app.read",
+        "neohub.app.manage"
+      ],
       "organization": "homelab",
       "expected_scopes": [
         "openid",
@@ -12,7 +16,36 @@
         "neohub.app.read",
         "neohub.app.manage"
       ],
-      "expected_organization_param": "homelab"
+      "expected_organization_param": "homelab",
+      "client_auth": "confidential"
+    },
+    {
+      "name": "public_without_offline_access",
+      "client_auth": "public",
+      "application_permissions": [
+        "neolist.items.read"
+      ],
+      "expected_scopes": [
+        "openid",
+        "profile",
+        "email",
+        "neolist.items.read"
+      ]
+    },
+    {
+      "name": "public_explicit_offline_access",
+      "client_auth": "public",
+      "offline_access": true,
+      "application_permissions": [
+        "neolist.items.read"
+      ],
+      "expected_scopes": [
+        "openid",
+        "profile",
+        "email",
+        "offline_access",
+        "neolist.items.read"
+      ]
     }
   ],
   "identity_cases": [
@@ -26,7 +59,10 @@
         "iat": 1000,
         "nonce": "n",
         "auth_time": 900,
-        "amr": ["pwd", "totp"],
+        "amr": [
+          "pwd",
+          "totp"
+        ],
         "aal": 2,
         "acr": "urn:neoid:aal2",
         "sid": "sid-1",
@@ -41,15 +77,24 @@
         "email": "ada@example.test",
         "org": "homelab",
         "org_id": "0190f2f4-0000-7000-8000-000000000002",
-        "permissions": ["neohub.app.read", "neohub.app.manage"]
+        "permissions": [
+          "neohub.app.read",
+          "neohub.app.manage"
+        ]
       },
       "expected": {
         "subject": "0190f2f4-0000-7000-8000-000000000001",
         "org_slug": "homelab",
         "org_id": "0190f2f4-0000-7000-8000-000000000002",
-        "permissions": ["neohub.app.read", "neohub.app.manage"],
+        "permissions": [
+          "neohub.app.read",
+          "neohub.app.manage"
+        ],
         "aal": 2,
-        "amr": ["pwd", "totp"],
+        "amr": [
+          "pwd",
+          "totp"
+        ],
         "auth_time": 900,
         "sid": "sid-1",
         "name": "Ada",

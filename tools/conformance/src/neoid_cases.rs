@@ -3,7 +3,7 @@
 use std::path::Path;
 
 use anyhow::{Context, Result, bail};
-use neosdk_core::{OrganizationId, SdkError};
+use neosdk_core::{OrganizationId, SdkError, SecretString};
 use neosdk_neoid::{ClientAuth, IdTokenClaims, NeoIdConfig, UserInfo, identity_from_claims};
 use serde_json::Value;
 
@@ -28,13 +28,20 @@ fn run_scope_cases(root: &Value) -> Result<()> {
             .iter()
             .filter_map(Value::as_str)
             .collect::<Vec<_>>();
+        let client_auth = match case.get("client_auth").and_then(Value::as_str) {
+            Some("public") => ClientAuth::Public,
+            _ => ClientAuth::ConfidentialSecret(SecretString::new("test-secret")),
+        };
         let mut config = NeoIdConfig::new(
             "https://id.example.test",
             "neohub",
-            ClientAuth::Public,
+            client_auth,
             "https://app.example.test/callback",
         )
         .with_application_permissions(permissions);
+        if let Some(offline_access) = case.get("offline_access").and_then(Value::as_bool) {
+            config = config.with_offline_access(offline_access);
+        }
         if let Some(organization) = case.get("organization").and_then(Value::as_str) {
             config = config.with_organization(organization);
         }

@@ -1,7 +1,7 @@
 # Integración con NeoServer
 
 NeoServer es la infraestructura central de servicios, sincronización y comunicación del
-ecosistema. En F3 (`0.3.0`) NeoSDK implementa un **cliente de transporte opcional** para su API
+ecosistema. En F3 (`0.3.0`, auditado en `0.3.1`) NeoSDK implementa un **cliente de transporte opcional** para su API
 versionada; todavía no hay un servicio NeoServer desplegado que fije recursos de negocio. El
 contrato de transporte v1 está congelado en
 [ADR-0009](../adr/0009-neoserver-client-contract-v1.md) y los recursos concretos se añadirán como
@@ -52,7 +52,8 @@ let config = NeoServerConfig::new("https://server.home.arpa/api")
     .with_http(HttpClientConfig {
         timeout: std::time::Duration::from_secs(10),
         connect_timeout: std::time::Duration::from_secs(3),
-        user_agent_product: "neohub/0.3.0".to_owned(),
+        max_response_bytes: neosdk::neoserver::DEFAULT_MAX_RESPONSE_BYTES,
+        user_agent_product: "neohub/0.3.1".to_owned(),
         retry: RetryPolicy::default(),
         ..HttpClientConfig::default()
     })
@@ -63,7 +64,9 @@ let config = NeoServerConfig::new("https://server.home.arpa/api")
 `examples/neoserver-client/src/main.rs`.
 
 - `base_url` debe ser HTTPS absoluto; HTTP loopback solo con `http.allow_loopback_http = true`
-  (desarrollo explícito).
+  (desarrollo explícito). `with_http` sustituye todo `HttpClientConfig`, incluido
+  `max_response_bytes`; fija `DEFAULT_MAX_RESPONSE_BYTES` si quieres conservar los 2 MiB del
+  cliente NeoServer.
 - La CA interna del homelab se añade como raíz PEM explícita; nunca se desactiva TLS.
 - `User-Agent` incluye nombre/versión de la aplicación (`user_agent_product`) y versión de NeoSDK.
 - Cabeceras de correlación (`X-Request-Id`, `traceparent` u otras permitidas por el host) se
@@ -88,30 +91,40 @@ let config = NeoServerConfig::new("https://server.home.arpa/api")
 ```
 
   `supported_versions` y `limits` son opcionales; los campos desconocidos se aceptan. El cliente
+  acepta la versión esperada si coincide con `api_version` o aparece en `supported_versions`
+  (sin duplicados ni tokens inválidos). El cliente
   valida el documento (`ServerCapabilities::validate`), cachea la última copia y expone
   `capabilities()`, `supports(name, min_version)` y `require_capability(name, min_version)`.
 - **Página por cursor:** `{ "items": [...], "next_cursor": "opaque" | null }`. El cliente no
   interpreta el cursor; `PageRequest { cursor, limit }` valida el límite contra
-  `NeoServerConfig.max_page_size` y expone `CursorPage::has_next()`.
+  `NeoServerConfig.max_page_size` y los límites anunciados en capabilities; `get_page` rechaza
+  `next_cursor` vacío, con controles o >2048 bytes como `Protocol(InvalidResponse)`.
 - **Concurrencia:** `NeoServerResponse::etag()` devuelve el `ETag`; `NeoServerRequest::if_match` y
   `if_none_match` envían las cabeceras. 409/412 se devuelven como `SdkError::Api` para que el
   dominio decida sin resolución automática.
 - **Idempotencia y reintentos:** solo `GET`/`HEAD` se reintentan por defecto. Una mutación se
   reintenta únicamente si el llamante la marca con `idempotent(true)` o aporta
   `idempotency_key(...)` (que envía `Idempotency-Key`). Backoff exponencial con jitter y techo,
-  máximo 2 por defecto, respeta `Retry-After` en 429/503.
+  máximo 2 por defecto, timeout global sobre todos los intentos y `Retry-After` (segundos o fecha
+  HTTP) respetado hasta 60 s; si el servidor pide más, no se reintenta y se devuelve
+  `RateLimited` acotado.
 - **Errores:** `application/problem+json` (RFC 9457) se mapea a `SdkError::Api(ProblemDetails)` con
   `type`, `title`, `status`, `detail`, `instance` y extensiones. 401 se mapea a
   `AuthenticationError::TokenRejected(401)`; 429 a `SdkError::RateLimited`.
-- **Límites:** 2 MiB por defecto, timeout global/conexión configurables, sin redirecciones y sin
-  TLS inseguro. Se rechazan rutas con esquema, `..`, query/fragmento o que salgan de `base_url`.
+- **Límites:** 2 MiB por defecto, timeout global/conexión configurables, sin redirecciones (304
+  se devuelve como respuesta), sin proxy de entorno y sin TLS inseguro. Se rechazan rutas con
+  esquema, `..` (incluido percent encoding), espacios/controles, query/fragmento o que salgan de
+  `base_url`; cabeceras gestionadas o sensibles como `Authorization`, `Host`, `Cookie` o
+  `Content-Type` están reservadas. La cabecera de versión se valida también en respuestas de
+  error.
 
 La versión de API del SDK no equivale a la de NeoServer: el SDK declara qué versión de contrato
 soporta y la negociación falla cerrada si el servidor solo ofrece versiones no soportadas.
 
 ## Autenticación y análisis máquina-a-máquina
 
-- `AuthSource::None` para endpoints que lo permitan (por ejemplo `GET /capabilities`) o
+- `AuthSource::None` para endpoints que lo permitan (por ejemplo `GET /capabilities`; si la
+  fuente puede no tener token, usa `AuthSource::None` en esas llamadas) o
   `AuthSource::Bearer(Arc<BearerTokenSource>)` con un token delegado del host. El SDK consulta la
   fuente en cada petición, no guarda el token y lo redacta en `Debug`/errores; si la fuente no
   devuelve token se falla con `AuthenticationError::NotAuthenticated` antes de enviar la petición.
@@ -178,9 +191,10 @@ exista, deberá decidirse:
 ## Pruebas y conformidad
 
 - Servidor simulado Axum en `crates/neosdk-neoserver/tests/` con `problem+json`, versiones y
-  capabilities, paginación por cursor, ETag/If-Match, `Retry-After`, timeout y límites de
-  respuesta; tests de reintentos solo en `GET`/`HEAD` o mutaciones con `Idempotency-Key` y de no
-  reintento en el resto.
+  capabilities, paginación por cursor, ETag/If-Match/304, `Retry-After`, timeout, límites de
+  página, rutas/cabeceras/bearer fail-closed y versiones erróneas en respuestas de error; el
+  límite de tamaño de respuesta se cubre en `neosdk-http/tests/client.rs`; tests de reintentos
+  solo en `GET`/`HEAD` o mutaciones con `Idempotency-Key` y de no reintento en el resto.
 - Tests de configuración: HTTP remoto rechazado, loopback explícito aceptado, versión no soportada
   rechazada, página máxima acotada, token ausente fail-closed y `client_credentials` `Unsupported`.
 - Fixtures neutrales en `fixtures/http/neoserver.json` y `fixtures/http/cases.json`, ejecutados
@@ -190,7 +204,7 @@ exista, deberá decidirse:
   (`tools/neoserver-validation`, `neodns-core::Zone`, listado por cursor y `PATCH` con
   `If-Match`/`Idempotency-Key`) compilan contra `neosdk` con `default-features = false` y feature
   `neoserver`, y superan sus tests de contrato v1 contra un servidor Axum simulado. Ambos arneses
-  son workspaces independientes fijados al tag publicado `v0.3.0` de NeoSDK. Evidencia de
+  son workspaces independientes fijados al tag publicado `v0.3.1` de NeoSDK. Evidencia de
   ejecución: `cargo test --manifest-path tools/neoserver-validation/Cargo.toml` en ambos
   repositorios.
 

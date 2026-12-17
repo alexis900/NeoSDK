@@ -49,9 +49,7 @@ impl PageRequest {
             .into());
         }
         if let Some(cursor) = &self.cursor
-            && (cursor.is_empty()
-                || cursor.len() > 2048
-                || cursor.bytes().any(|byte| byte.is_ascii_control()))
+            && !valid_cursor(cursor)
         {
             return Err(ConfigError::InvalidValue {
                 field: "page.cursor",
@@ -61,6 +59,12 @@ impl PageRequest {
         }
         Ok(())
     }
+}
+
+pub(crate) fn valid_cursor(cursor: &str) -> bool {
+    !cursor.is_empty()
+        && cursor.len() <= 2048
+        && !cursor.bytes().any(|byte| byte.is_ascii_control())
 }
 
 /// Cursor page returned by a NeoServer list endpoint.
@@ -107,5 +111,9 @@ mod tests {
                 .expect("page");
         assert_eq!(page.items, vec![1, 2]);
         assert!(!page.has_next());
+        assert!(!super::valid_cursor(""));
+        assert!(!super::valid_cursor(&"x".repeat(2049)));
+        assert!(!super::valid_cursor("bad\ncursor"));
+        assert!(super::valid_cursor("opaque-next"));
     }
 }

@@ -20,14 +20,14 @@ integra el SDK con errores y proveedor/dependencia comprometida.
 | T8 | Escalada o cruce de organización por parámetro del cliente | Alto | `org_id` de la sesión validado contra el esperado; nunca aceptar `organization_id` de cuerpo/query; permisos comprobados por el host con catálogo propio |
 | T9 | Open redirect o rebote a URI no registrada | Medio | Redirect/post-logout exactos y validados; `return_to` solo rutas relativas internas allowlisted; no aceptar `Location` arbitrario del proveedor |
 | T10 | SSRF al seguir URLs controladas por usuario/proveedor | Alto | OIDC no sigue redirects HTTP; URLs de avatar (si se añaden) restringidas al origen del issuer con allowlist, tipo/magic bytes y tamaño máximo; nunca URL libre del usuario |
-| T11 | Fuga de secretos en configuración, errores o `Debug` | Alto | `SecretString` sin `Display` útil; configuración validada sin imprimir valores; errores sin cuerpo del proveedor ni tokens; secretos fuera del repo y proporcionados por el host (env/`_FILE`/gestor) |
+| T11 | Fuga de secretos en configuración, errores o `Debug` | Alto | `SecretString` sin `Display`; configuración validada sin imprimir valores; errores sin cuerpo del proveedor ni tokens; secretos fuera del repo y proporcionados por el host (env/`_FILE`/gestor) |
 | T12 | Compromiso de almacenamiento local móvil | Medio | El SDK no persiste tokens; adaptadores/guías usan Keystore/Tink/DataStore con `allowBackup=false`; sesión de servidor cifrada con AES-256-GCM/HKDF y AAD |
 | T13 | TLS inseguro o CA interna mal gestionada | Alto | CA adicional solo como PEM raíz explícita; nunca `danger_accept_invalid_certs`; entorno de desarrollo con loopback HTTP explícito y documentado, nunca en producción |
 | T14 | DoS por respuestas enormes, timeouts o reintentos infinitos | Medio | Límites de tamaño y tiempo, reintentos acotados con jitter solo en idempotentes, `Retry-After` respetado, sin bucles infinitos |
 | T15 | Dependencia vulnerable o maliciosa | Alto | Dependencias mínimas y mantenidas, lockfile, `cargo deny`, auditoría de avisos, revisión de nuevas dependencias, sin `unsafe`, builds reproducibles |
 | T16 | Aplicación comprometida usa el SDK para acceder a otro producto | Alto | SDK sin credenciales compartidas entre apps; cada app tiene su cliente/issuer/permisos; no hay base de datos ni sesión compartida; ámbito de organización por token |
 | T17 | Filtración de PII en logs/diagnóstico | Medio | Logs con IDs estables y no cuerpos completos; integración de logging opt-in; documentación de redacción y tests de no fuga |
-| T18 | Manipulación de la cadena de suministro del release | Medio | CI con permisos mínimos, acciones fijadas, tag firmado/verificado, revisión de PR, changelog y publicación solo desde CI |
+| T18 | Manipulación de la cadena de suministro del release | Medio | CI con permisos mínimos, acciones fijadas por SHA, tag verificado (versión y ascendencia a `main`), notas desde CHANGELOG y release solo desde CI |
 
 ## Fuera de amenazas (responsabilidad del host o de otro producto)
 

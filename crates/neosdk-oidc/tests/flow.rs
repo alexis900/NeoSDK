@@ -140,6 +140,14 @@ async fn authorization_and_confidential_code_flow() {
         error,
         SdkError::Protocol(ProtocolError::InvalidNonce)
     ));
+    let missing_expected = client
+        .validate_id_token(tokens.id_token.as_ref().expect("id").expose_secret(), None)
+        .await
+        .expect_err("missing expected nonce");
+    assert!(matches!(
+        missing_expected,
+        SdkError::Protocol(ProtocolError::InvalidNonce)
+    ));
 
     client
         .revoke(
@@ -261,7 +269,7 @@ async fn rejects_wrong_verifier_bad_redirect_and_bad_nonce() {
         .expect_err("bad redirect");
     assert!(matches!(
         error,
-        SdkError::Authentication(AuthenticationError::TokenRejected(400))
+        SdkError::Authentication(AuthenticationError::InvalidState)
     ));
 
     let request = client.begin_authorization().expect("authorize");
@@ -346,7 +354,7 @@ async fn jwks_refreshes_for_new_kid_and_rejects_unknown_or_hs256() {
         error,
         SdkError::Protocol(ProtocolError::InvalidToken)
     ));
-    assert!(op.jwks_fetches() > before_unknown);
+    assert_eq!(op.jwks_fetches(), before_unknown);
 
     let header = Header {
         typ: Some("JWT".to_owned()),
@@ -364,6 +372,92 @@ async fn jwks_refreshes_for_new_kid_and_rejects_unknown_or_hs256() {
         error,
         SdkError::Protocol(ProtocolError::InvalidToken)
     ));
+}
+
+#[tokio::test]
+async fn concurrent_refresh_for_same_token_is_single_flight() {
+    let (op, issuer) = MockOp::start(basic_auth()).await;
+    let client = confidential_client(&issuer).await;
+    let request = client.begin_authorization().expect("authorize");
+    let (code, _) = op.issue_code_from_url(&request.url);
+    let tokens = client
+        .exchange_code(
+            &code,
+            "https://hub.example.test/v1/auth/callback",
+            &request.pkce_verifier,
+            &request.nonce,
+        )
+        .await
+        .expect("exchange");
+    let refresh = tokens.refresh_token.expect("refresh");
+    let (first, second) = tokio::join!(client.refresh(&refresh), client.refresh(&refresh));
+    let first = first.expect("first refresh");
+    let second = second.expect("second refresh");
+    assert_eq!(
+        first.refresh_token.as_ref().expect("first").expose_secret(),
+        second
+            .refresh_token
+            .as_ref()
+            .expect("second")
+            .expose_secret()
+    );
+    assert_eq!(
+        op.last_refresh(),
+        first.refresh_token.as_ref().expect("first").expose_secret()
+    );
+}
+
+#[tokio::test]
+async fn refresh_rejects_unexpected_nonce_and_jwks_refresh_is_single_flight() {
+    let (op, issuer) = MockOp::start(basic_auth()).await;
+    let client = confidential_client(&issuer).await;
+    let request = client.begin_authorization().expect("authorize");
+    let (code, _) = op.issue_code_from_url(&request.url);
+    let tokens = client
+        .exchange_code(
+            &code,
+            "https://hub.example.test/v1/auth/callback",
+            &request.pkce_verifier,
+            &request.nonce,
+        )
+        .await
+        .expect("exchange");
+    let refresh = tokens.refresh_token.expect("refresh");
+    op.set_refresh_nonce(Some("unexpected-refresh-nonce"));
+    let error = client
+        .refresh(&refresh)
+        .await
+        .expect_err("unexpected nonce in refresh");
+    assert!(matches!(
+        error,
+        SdkError::Protocol(ProtocolError::InvalidNonce)
+    ));
+
+    let now = unix_now();
+    let claims = json!({
+        "iss": issuer,
+        "sub": "subject-2",
+        "aud": "neohub",
+        "exp": now + 600,
+        "iat": now,
+        "nonce": request.nonce.expose_secret()
+    });
+    let token_a = op.sign_id_token(&claims, Some("concurrent-kid-a"));
+    let token_b = op.sign_id_token(&claims, Some("concurrent-kid-b"));
+    let before = op.jwks_fetches();
+    let (first, second) = tokio::join!(
+        client.validate_id_token(&token_a, Some(&request.nonce)),
+        client.validate_id_token(&token_b, Some(&request.nonce))
+    );
+    assert!(matches!(
+        first,
+        Err(SdkError::Protocol(ProtocolError::InvalidToken))
+    ));
+    assert!(matches!(
+        second,
+        Err(SdkError::Protocol(ProtocolError::InvalidToken))
+    ));
+    assert_eq!(op.jwks_fetches(), before + 1);
 }
 
 #[tokio::test]
@@ -406,6 +500,8 @@ async fn refresh_rotates_tokens_and_propagates_rejection() {
         failed,
         SdkError::Authentication(AuthenticationError::TokenRejected(400))
     ));
+    assert!(!format!("{failed:?}").contains("verifier mismatch"));
+    assert!(!failed.to_string().contains("verifier mismatch"));
 }
 
 #[tokio::test]

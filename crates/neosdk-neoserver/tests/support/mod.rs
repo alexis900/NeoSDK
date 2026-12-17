@@ -1,3 +1,4 @@
+#![allow(dead_code)]
 //! Simulated NeoServer for integration tests.
 
 use std::collections::{BTreeMap, HashMap};
@@ -90,7 +91,10 @@ pub async fn start() -> MockServer {
         .route("/api/items", get(items))
         .route("/api/item", get(item_get).put(item_put))
         .route("/api/problem", get(problem_handler))
+        .route("/api/problem-mismatch", get(problem_mismatch))
         .route("/api/unauthorized", get(unauthorized))
+        .route("/api/not-modified", get(not_modified))
+        .route("/api/bad-cursor", get(bad_cursor))
         .route("/api/retry-get", get(retry_get))
         .route("/api/retry-post", post(retry_post))
         .route("/api/limited", get(limited))
@@ -268,17 +272,68 @@ async fn unauthorized(State(state): State<MockState>, headers: HeaderMap) -> Res
     if let Err(response) = capture(&headers, &state, "unauthorized") {
         return response;
     }
-    (
+    let mut response = versioned_body(
+        &state,
         StatusCode::UNAUTHORIZED,
-        [(header::CONTENT_TYPE, "application/problem+json")],
         json!({
             "type": "urn:test:unauthorized",
             "title": "Unauthorized",
             "status": 401
-        })
-        .to_string(),
+        }),
+    );
+    response.headers_mut().insert(
+        header::CONTENT_TYPE,
+        HeaderValue::from_static("application/problem+json"),
+    );
+    response
+}
+
+async fn problem_mismatch(State(state): State<MockState>, headers: HeaderMap) -> Response {
+    if let Err(response) = capture(&headers, &state, "problem-mismatch") {
+        return response;
+    }
+    let mut response = versioned_body(
+        &state,
+        StatusCode::FORBIDDEN,
+        json!({
+            "type": "urn:test:forbidden",
+            "title": "Forbidden",
+            "status": 401
+        }),
+    );
+    response.headers_mut().insert(
+        header::CONTENT_TYPE,
+        HeaderValue::from_static("application/problem+json"),
+    );
+    response
+}
+
+async fn not_modified(State(state): State<MockState>, headers: HeaderMap) -> Response {
+    if let Err(response) = capture(&headers, &state, "not-modified") {
+        return response;
+    }
+    let version = state.response_version.lock().expect("version").clone();
+    let mut response = StatusCode::NOT_MODIFIED.into_response();
+    if let Ok(value) = HeaderValue::from_str(&version) {
+        response
+            .headers_mut()
+            .insert(HeaderName::from_static("x-neoserver-api-version"), value);
+    }
+    response
+        .headers_mut()
+        .insert(header::ETAG, "\"rev-1\"".parse().expect("etag"));
+    response
+}
+
+async fn bad_cursor(State(state): State<MockState>, headers: HeaderMap) -> Response {
+    if let Err(response) = capture(&headers, &state, "bad-cursor") {
+        return response;
+    }
+    versioned_body(
+        &state,
+        StatusCode::OK,
+        json!({"items": [], "next_cursor": ""}),
     )
-        .into_response()
 }
 
 async fn retry_get(State(state): State<MockState>, headers: HeaderMap) -> Response {

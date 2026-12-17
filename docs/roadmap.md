@@ -29,8 +29,8 @@ ADRs 0001–0008.
 ## F1 — Núcleo, OIDC y perfil NeoID (0.1.0, implementado 2026-12-17)
 
 **Estado:** implementado en `crates/neosdk-*`, `fixtures/`, `tools/conformance`, `examples/` y
-`xtask/`, con CI y verificación local en verde. Pendiente de revisión con consumidores para
-iniciar F2.
+`xtask/`, con CI y verificación local en verde; revisado con consumidores en F2/F3 y auditado en
+0.3.1.
 
 **Objetivo:** primitivas reutilizables testeadas contra un OP simulado, sin persistencia ni
 integración en aplicaciones todavía.
@@ -69,7 +69,7 @@ respetan el límite de 600 líneas (`xtask check-lines`).
 
 **Alcance:**
 - `neosdk-session`: tokens opacos/hash, cookies `__Host-`, CSRF doble envío, `Origin` estricto,
-  `SecretCipher` AES-256-GCM/HKDF/AAD versionado.
+  `TokenCipher` de `neosdk-core` AES-256-GCM/HKDF/AAD versionado.
 - Migrar un piloto real (NeoHub o NeoDNS) para eliminar su copia duplicada de OIDC/criptografía/
   cookies manteniendo sus endpoints, sesión, auditoría y tests actuales.
 - Spike de integración de un segundo consumidor (NeoDNS/NeoStore/NeoLists) que demuestre que la

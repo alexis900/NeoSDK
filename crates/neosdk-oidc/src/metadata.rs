@@ -27,6 +27,12 @@ pub struct ProviderMetadata {
     /// RP-initiated logout endpoint.
     #[serde(default)]
     pub end_session_endpoint: Option<String>,
+    /// Supported response types.
+    #[serde(default)]
+    pub response_types_supported: Vec<String>,
+    /// Supported grant types.
+    #[serde(default)]
+    pub grant_types_supported: Vec<String>,
     /// Supported PKCE methods.
     #[serde(default)]
     pub code_challenge_methods_supported: Vec<String>,
@@ -51,6 +57,13 @@ pub(crate) struct Endpoints {
     pub end_session: Option<Url>,
 }
 
+pub(crate) fn discovery_url(issuer: &str) -> String {
+    format!(
+        "{}/.well-known/openid-configuration",
+        issuer.trim_end_matches('/')
+    )
+}
+
 impl ProviderMetadata {
     pub(crate) fn validate(
         &self,
@@ -58,6 +71,22 @@ impl ProviderMetadata {
         allow_loopback_http: bool,
     ) -> Result<Endpoints, SdkError> {
         if self.issuer != expected_issuer {
+            return Err(SdkError::Protocol(ProtocolError::InvalidResponse));
+        }
+        if !self.response_types_supported.is_empty()
+            && !self
+                .response_types_supported
+                .iter()
+                .any(|response_type| response_type == "code")
+        {
+            return Err(SdkError::Protocol(ProtocolError::InvalidResponse));
+        }
+        if !self.grant_types_supported.is_empty()
+            && !self
+                .grant_types_supported
+                .iter()
+                .any(|grant| grant == "authorization_code")
+        {
             return Err(SdkError::Protocol(ProtocolError::InvalidResponse));
         }
         if !self.code_challenge_methods_supported.is_empty()
@@ -128,6 +157,18 @@ mod tests {
     }
 
     #[test]
+    fn discovery_url_avoids_double_slash_for_path_issuers() {
+        assert_eq!(
+            super::discovery_url("https://id.example.test/tenant/"),
+            "https://id.example.test/tenant/.well-known/openid-configuration"
+        );
+        assert_eq!(
+            super::discovery_url("https://id.example.test"),
+            "https://id.example.test/.well-known/openid-configuration"
+        );
+    }
+
+    #[test]
     fn validates_issuer_and_endpoints() {
         let metadata = base_metadata();
         assert!(metadata.validate("https://id.example.test", false).is_ok());
@@ -136,6 +177,16 @@ mod tests {
                 .validate("https://other.example.test", false)
                 .is_err()
         );
+    }
+
+    #[test]
+    fn rejects_unsupported_response_and_grant_types() {
+        let mut metadata = base_metadata();
+        metadata.response_types_supported = vec!["token".to_owned()];
+        assert!(metadata.validate("https://id.example.test", false).is_err());
+        let mut metadata = base_metadata();
+        metadata.grant_types_supported = vec!["client_credentials".to_owned()];
+        assert!(metadata.validate("https://id.example.test", false).is_err());
     }
 
     #[test]

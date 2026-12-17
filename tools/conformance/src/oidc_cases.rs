@@ -128,6 +128,8 @@ fn sign_case(
                 claims.insert("exp".to_owned(), json!(now + value.as_i64().unwrap_or(0)));
             } else if key == "iat_offset" {
                 claims.insert("iat".to_owned(), json!(now + value.as_i64().unwrap_or(0)));
+            } else if key == "nbf_offset" {
+                claims.insert("nbf".to_owned(), json!(now + value.as_i64().unwrap_or(0)));
             } else {
                 claims.insert(key.clone(), resolve_placeholder(value, issuer, now));
             }
@@ -155,6 +157,14 @@ fn sign_case(
         typ: Some("JWT".to_owned()),
         alg,
         kid: Some(kid),
+        jku: header_overrides
+            .and_then(|header| header.get("jku"))
+            .and_then(Value::as_str)
+            .map(str::to_owned),
+        x5u: header_overrides
+            .and_then(|header| header.get("x5u"))
+            .and_then(Value::as_str)
+            .map(str::to_owned),
         ..Header::default()
     };
     let token = if alg == Algorithm::HS256 {

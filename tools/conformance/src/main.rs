@@ -61,6 +61,7 @@ fn fixture_dir() -> Result<PathBuf> {
         if path.is_dir() {
             return Ok(path);
         }
+        bail!("fixtures directory not found: {}", path.display());
     }
     let root = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../..")

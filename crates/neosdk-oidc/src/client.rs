@@ -1,25 +1,60 @@
 //! OIDC relying party client: discovery, authorization, tokens and logout.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use jsonwebtoken::{Algorithm, Validation, decode, decode_header};
 use neosdk_core::{
     AuthenticationError, ProtocolError, SdkError, SecretString, TransportError, TransportErrorKind,
-    pkce_challenge, random_token,
+    pkce_challenge, random_token, sha256,
 };
 use neosdk_http::{HttpClient, HttpMethod, HttpResponse, RetryPolicy};
 use serde::Deserialize;
+use tokio::sync::OnceCell;
 use url::Url;
 
 use crate::claims::IdTokenClaims;
 use crate::config::{ClientAuth, OidcConfig};
 use crate::jwks::JwksCache;
-use crate::metadata::{Endpoints, ProviderMetadata};
+use crate::metadata::{Endpoints, ProviderMetadata, discovery_url};
 use crate::types::{AuthorizationRequest, TokenSet, UserInfo};
 use crate::unix_now;
 
 const CLOCK_SKEW_SECONDS: u64 = 60;
+const MAX_ID_TOKEN_BYTES: usize = 16 * 1024;
+
+type RefreshOutcome = Result<(TokenSet, Option<IdTokenClaims>), SdkError>;
+
+struct RefreshFlight {
+    cell: Arc<OnceCell<RefreshOutcome>>,
+    participants: usize,
+}
+
+type RefreshFlights = Arc<Mutex<HashMap<[u8; 32], RefreshFlight>>>;
+
+struct RefreshFlightGuard {
+    key: [u8; 32],
+    cell: Arc<OnceCell<RefreshOutcome>>,
+    flights: RefreshFlights,
+}
+
+impl Drop for RefreshFlightGuard {
+    fn drop(&mut self) {
+        let mut flights = self
+            .flights
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Some(entry) = flights.get_mut(&self.key)
+            && Arc::ptr_eq(&entry.cell, &self.cell)
+        {
+            entry.participants = entry.participants.saturating_sub(1);
+            if entry.participants == 0 {
+                flights.remove(&self.key);
+            }
+        }
+    }
+}
 
 /// Configured OIDC client with cached provider discovery and JWKS.
 #[derive(Clone)]
@@ -29,6 +64,7 @@ pub struct OidcClient {
     endpoints: Endpoints,
     http: HttpClient,
     jwks: JwksCache,
+    refresh_flights: RefreshFlights,
 }
 
 impl std::fmt::Debug for OidcClient {
@@ -49,16 +85,30 @@ impl OidcClient {
     pub async fn discover(config: OidcConfig) -> Result<Self, SdkError> {
         let config = config.validate()?;
         let http = HttpClient::new(config.http.clone())?;
-        let discovery_url = format!("{}/.well-known/openid-configuration", config.issuer);
+        let discovery = discovery_url(&config.issuer);
         let response = http
-            .request_url(HttpMethod::Get, &discovery_url)?
+            .request_url(HttpMethod::Get, &discovery)?
             .header("accept", "application/json")
             .send()
-            .await?;
+            .await
+            .map_err(map_discovery_error)?;
         let metadata: ProviderMetadata = response
             .json()
             .map_err(|_| SdkError::Protocol(ProtocolError::InvalidResponse))?;
         let endpoints = metadata.validate(&config.issuer, config.http.allow_loopback_http)?;
+        let expected_auth_method = match &config.client_auth {
+            ClientAuth::Public => "none",
+            ClientAuth::ConfidentialSecret(_) => "client_secret_basic",
+            ClientAuth::ConfidentialSecretPost(_) => "client_secret_post",
+        };
+        if !metadata.token_endpoint_auth_methods_supported.is_empty()
+            && !metadata
+                .token_endpoint_auth_methods_supported
+                .iter()
+                .any(|method| method == expected_auth_method)
+        {
+            return Err(SdkError::Protocol(ProtocolError::InvalidResponse));
+        }
         let jwks = JwksCache::new(http.clone(), endpoints.jwks.clone());
         Ok(Self {
             config,
@@ -66,6 +116,7 @@ impl OidcClient {
             endpoints,
             http,
             jwks,
+            refresh_flights: Arc::new(Mutex::new(HashMap::new())),
         })
     }
 
@@ -145,7 +196,7 @@ impl OidcClient {
         expected_nonce: &SecretString,
     ) -> Result<(TokenSet, IdTokenClaims), SdkError> {
         if code.trim().is_empty()
-            || redirect_uri.trim().is_empty()
+            || redirect_uri != self.config.redirect_uri
             || pkce_verifier.is_empty()
             || expected_nonce.is_empty()
         {
@@ -197,6 +248,53 @@ impl OidcClient {
         if refresh_token.is_empty() {
             return Err(AuthenticationError::InvalidState.into());
         }
+        if expected_nonce.is_some_and(SecretString::is_empty) {
+            return Err(ProtocolError::InvalidNonce.into());
+        }
+        let key = sha256(refresh_token.expose_secret().as_bytes());
+        let cell = {
+            let mut flights = self
+                .refresh_flights
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            let entry = flights.entry(key).or_insert_with(|| RefreshFlight {
+                cell: Arc::new(OnceCell::new()),
+                participants: 0,
+            });
+            entry.participants += 1;
+            entry.cell.clone()
+        };
+        let _guard = RefreshFlightGuard {
+            key,
+            cell: cell.clone(),
+            flights: self.refresh_flights.clone(),
+        };
+        let outcome = cell
+            .get_or_init(|| self.perform_refresh(refresh_token))
+            .await
+            .clone();
+        let (tokens, claims) = outcome?;
+        if let Some(claims) = claims.as_ref() {
+            match expected_nonce {
+                Some(expected) => {
+                    claims.validate_claims(
+                        &self.config.issuer,
+                        &self.config.client_id,
+                        Some(expected),
+                        false,
+                        unix_now(),
+                    )?;
+                }
+                None if claims.nonce.is_some() => {
+                    return Err(ProtocolError::InvalidNonce.into());
+                }
+                None => {}
+            }
+        }
+        Ok((tokens, claims))
+    }
+
+    async fn perform_refresh(&self, refresh_token: &SecretString) -> RefreshOutcome {
         let form = vec![
             ("grant_type".to_owned(), "refresh_token".to_owned()),
             (
@@ -207,10 +305,7 @@ impl OidcClient {
         let response = self.post_token(form).await?;
         let raw: RawTokenResponse = response.json()?;
         let claims = match raw.id_token.as_deref() {
-            Some(token) => Some(
-                self.validate_id_token_internal(token, expected_nonce, false)
-                    .await?,
-            ),
+            Some(token) => Some(self.validate_id_token_internal(token, None, false).await?),
             None => None,
         };
         let tokens = raw.into_token_set()?;
@@ -253,13 +348,7 @@ impl OidcClient {
             .header("accept", "application/json")
             .send()
             .await;
-        let response = match result {
-            Ok(response) => response,
-            Err(SdkError::Api(problem)) if problem.status == 401 => {
-                return Err(AuthenticationError::Revoked.into());
-            }
-            Err(error) => return Err(error),
-        };
+        let response = result.map_err(map_userinfo_error)?;
         let info: UserInfo = response.json()?;
         if info.subject.trim().is_empty() {
             return Err(ProtocolError::InvalidResponse.into());
@@ -295,7 +384,7 @@ impl OidcClient {
             .header("accept", "application/json")
             .retry(RetryPolicy::none());
         request = self.with_client_auth(request, &mut form);
-        request.form(form).send().await?;
+        request.form(form).send().await.map_err(map_revoke_error)?;
         Ok(())
     }
 
@@ -367,15 +456,25 @@ impl OidcClient {
         expected_nonce: Option<&SecretString>,
         require_nonce: bool,
     ) -> Result<IdTokenClaims, SdkError> {
+        if id_token.is_empty() || id_token.len() > MAX_ID_TOKEN_BYTES {
+            return Err(ProtocolError::InvalidToken.into());
+        }
         let header = decode_header(id_token).map_err(|_| ProtocolError::InvalidToken)?;
-        if header.alg != Algorithm::RS256 {
+        if header.alg != Algorithm::RS256
+            || header.jku.is_some()
+            || header.jwk.is_some()
+            || header.x5u.is_some()
+            || header.x5c.is_some()
+            || header.x5t.is_some()
+            || header.x5t_s256.is_some()
+        {
             return Err(ProtocolError::InvalidToken.into());
         }
         let kid = header.kid.ok_or(ProtocolError::InvalidToken)?;
         let key = self.jwks.key(&kid).await?;
         let mut validation = Validation::new(Algorithm::RS256);
         validation.leeway = CLOCK_SKEW_SECONDS;
-        validation.validate_nbf = false;
+        validation.validate_nbf = true;
         validation.set_issuer(&[self.config.issuer.as_str()]);
         validation.set_audience(&[self.config.client_id.as_str()]);
         let mut required = HashSet::new();
@@ -438,12 +537,52 @@ impl RawTokenResponse {
     }
 }
 
+fn map_discovery_error(error: SdkError) -> SdkError {
+    match error {
+        SdkError::Api(problem) if problem.status >= 500 => {
+            SdkError::Transport(TransportError::new(TransportErrorKind::Other))
+        }
+        SdkError::Api(_) => SdkError::Protocol(ProtocolError::InvalidResponse),
+        other => other,
+    }
+}
+
+fn map_userinfo_error(error: SdkError) -> SdkError {
+    match error {
+        SdkError::Api(problem) if problem.status == 401 => {
+            SdkError::Authentication(AuthenticationError::Revoked)
+        }
+        SdkError::Api(problem) if problem.status >= 500 => {
+            SdkError::Transport(TransportError::new(TransportErrorKind::Other))
+        }
+        SdkError::Api(problem) => {
+            SdkError::Authentication(AuthenticationError::TokenRejected(problem.status))
+        }
+        other => other,
+    }
+}
+
+fn map_revoke_error(error: SdkError) -> SdkError {
+    match error {
+        SdkError::Api(problem) if problem.status >= 500 => {
+            SdkError::Transport(TransportError::new(TransportErrorKind::Other))
+        }
+        SdkError::Api(problem) => {
+            SdkError::Authentication(AuthenticationError::TokenRejected(problem.status))
+        }
+        other => other,
+    }
+}
+
 fn map_token_endpoint_error(error: SdkError) -> SdkError {
     match error {
         SdkError::Api(problem) if problem.status < 500 => {
             SdkError::Authentication(AuthenticationError::TokenRejected(problem.status))
         }
         SdkError::Api(_) => SdkError::Transport(TransportError::new(TransportErrorKind::Other)),
+        SdkError::RateLimited { .. } => {
+            SdkError::Authentication(AuthenticationError::TokenRejected(429))
+        }
         other => other,
     }
 }

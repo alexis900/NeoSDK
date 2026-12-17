@@ -63,6 +63,7 @@ struct OpState {
     userinfo_reject: bool,
     last_access: Option<String>,
     last_refresh: Option<String>,
+    refresh_nonce: Option<String>,
 }
 
 #[derive(Clone)]
@@ -98,6 +99,7 @@ impl MockOp {
                 userinfo_reject: false,
                 last_access: None,
                 last_refresh: None,
+                refresh_nonce: None,
             })),
         };
         let app = Router::new()
@@ -159,6 +161,10 @@ impl MockOp {
 
     pub fn set_userinfo_reject(&self, reject: bool) {
         self.lock().userinfo_reject = reject;
+    }
+
+    pub fn set_refresh_nonce(&self, nonce: Option<&str>) {
+        self.lock().refresh_nonce = nonce.map(str::to_owned);
     }
 
     pub fn jwks_fetches(&self) -> usize {
@@ -337,7 +343,8 @@ async fn token(
                 return oauth_error("invalid_grant");
             };
             state.used_refresh.insert(token);
-            let tokens = state.issue_tokens(&data, None);
+            let nonce = state.refresh_nonce.clone();
+            let tokens = state.issue_tokens(&data, nonce.as_deref());
             (StatusCode::OK, Json(tokens)).into_response()
         }
         _ => oauth_error("unsupported_grant_type"),
