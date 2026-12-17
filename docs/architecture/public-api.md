@@ -1,6 +1,6 @@
 # Contratos e interfaces públicas
 
-> Estado: **F3 parcial (0.3.0)**. Las firmas describen la API pública real de los crates
+> Estado: **F2 y F3 completados (0.3.0)**. Las firmas describen la API pública real de los crates
 > `neosdk-core`, `neosdk-http`, `neosdk-oidc`, `neosdk-neoid`, `neosdk-session`,
 > `neosdk-neoserver` y la fachada `neosdk`. Mientras el proyecto esté en `0.x` la API puede
 > cambiar con aviso en CHANGELOG.

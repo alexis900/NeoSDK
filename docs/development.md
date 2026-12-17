@@ -63,6 +63,17 @@ cargo deny check
 cargo doc --workspace --no-deps
 ```
 
+### Presupuesto de dependencias y tamaño
+
+- `neosdk-core` no depende de HTTP, SQL ni runtime de aplicación.
+- La feature `neoid` añade `http`/`oidc`/`neoid` (`reqwest`/`rustls`, `jsonwebtoken`); `session`
+  aporta tokens opacos, hash, CSRF y `TokenCipher` sobre `core`; `neoserver` es opt-in y no lo
+  arrastra ninguna otra feature.
+- Los consumidores pueden usar `default-features = false` y activar solo lo necesario; ningún
+  dominio de aplicación (catálogo, sync, UI) entra en el SDK.
+- Todos los ficheros `.rs` se mantienen por debajo de 600 líneas (`cargo run -p xtask --
+  check-lines`).
+
 ### Límite de tamaño de ficheros
 
 Ningún fichero de código `.rs` puede superar las **600 líneas**. Si un fichero se acerca al

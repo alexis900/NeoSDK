@@ -4,11 +4,11 @@
   <img src="docs/assets/logo-wide.svg" alt="NeoSDK" width="640">
 </p>
 
-**Estado:** F3 completado (`0.3.0`): workspace Rust con `core`, `http`, `oidc`, `neoid`, `session`,
-`neoserver` y fachada `neosdk`; fixtures de conformidad, ejemplos y CI. **NeoHub** es el piloto
-migrado a `neosdk::neoid` + `neosdk::session`; el cliente opcional de NeoServer está validado por
-dos consumidores potenciales (NeoHub H7 y NeoDNS). El spike del segundo consumidor de F2 sigue
-pendiente. No hay paquetes publicados todavía.
+**Estado:** F2 y F3 completados (`0.3.0`): workspace Rust con `core`, `http`, `oidc`, `neoid`,
+`session`, `neoserver` y fachada `neosdk`; fixtures de conformidad, ejemplos y CI. **NeoHub** es el
+piloto F2 y **NeoDNS** el segundo consumidor migrado a `neosdk::neoid` + `neosdk::session`; el
+cliente opcional de NeoServer está validado por NeoHub H7 y NeoDNS. No hay paquetes publicados
+todavía.
 
 NeoSDK es la base tecnológica compartida del ecosistema Neo para **integrar** aplicaciones y
 servicios entre sí y con NeoID/NeoServer. Es una biblioteca de build-time, no un servicio, no un

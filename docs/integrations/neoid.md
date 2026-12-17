@@ -168,3 +168,5 @@ Decisión de NeoSDK:
 - [Contratos públicos](../architecture/public-api.md)
 - [Modelo de amenazas](../security/threat-model.md)
 - NeoID: `docs/security/oidc-profile.md`, `docs/security/controls.md`, issues #205, #208, #209.
+- Consumidores piloto: NeoHub (`neohub-identity`, `neosdk::neoid` + `session`) y NeoDNS
+  (`neodns-auth`, migrado en 0.3.0 manteniendo su tabla de sesiones y cookies configurables).

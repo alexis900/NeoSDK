@@ -5,6 +5,12 @@ Todos los cambios relevantes de NeoSDK se documentan aquí. El formato sigue
 
 ## [Unreleased]
 
+### Changed
+
+- F2 cerrado con NeoDNS como segundo consumidor: `neodns-auth` migrado a `neosdk::neoid` +
+  `neosdk::session` `0.3.0` (sin `openidconnect` ni AES-GCM propio, manteniendo su API pública).
+  Documentados el presupuesto de dependencias y las diferencias de almacenamiento/cookies.
+
 ## [0.3.0] - 2026-12-17
 
 F3 — cliente NeoServer opcional validado por dos consumidores (NeoHub H7 y NeoDNS).

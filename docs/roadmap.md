@@ -52,12 +52,18 @@ integración en aplicaciones todavía.
 `check-arch` verdes; una app piloto puede importar el crate y reproducir su flujo actual sin
 regresiones; los fixtures son autosuficientes y no requieren red externa.
 
-## F2 — Primitivas de sesión y piloto de adopción (0.2.0, piloto NeoHub completado 2026-12-17)
+## F2 — Primitivas de sesión y piloto de adopción (0.2.0, completado 2026-12-17)
 
-**Estado:** `neosdk-session` implementado y **NeoHub migrado** como piloto (`neohub-identity`
-consume `neosdk::neoid` + `neosdk::session`; sin OIDC/criptografía/cookies duplicadas y con sus
-10 tests de integración en verde). Pendiente el spike del segundo consumidor para cerrar la puerta
-completa de F2.
+**Estado:** `neosdk-session` implementado; **NeoHub** es el piloto (`neohub-identity` consume
+`neosdk::neoid` + `neosdk::session`; sin OIDC/criptografía/cookies duplicadas y con sus 10 tests
+de integración en verde) y **NeoDNS** es el segundo consumidor (`neodns-auth` migrado a NeoSDK
+`0.3.0`: discovery, autorización, canje, refresh, JWKS, UserInfo, revocación, logout, tokens
+opacos/hash, CSRF y `TokenCipher`; sin `openidconnect` ni AES-GCM propio y manteniendo su API
+pública). NeoDNS conserva su tabla de sesiones, política de revalidación y nombres de cookie
+configurables como diferencias documentadas. Presupuesto de dependencias: `neoid` aporta
+`http`/`oidc`/`neoid` (reqwest, jsonwebtoken), `session` solo añade primitivas sobre `core`, y
+`neoserver` es opt-in; ningún módulo de dominio de aplicación entra en el SDK. Todos los `.rs`
+respetan el límite de 600 líneas (`xtask check-lines`).
 
 **Objetivo:** validar que la abstracción se sostiene en un consumidor real y preparar el segundo.
 
