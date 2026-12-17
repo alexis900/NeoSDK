@@ -29,11 +29,17 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     .await?;
 
     let request = client.begin_authorization()?;
-    println!("authorization_url = {}", request.url);
-    println!("state = {}", request.state.expose_secret());
-    println!("nonce = {}", request.nonce.expose_secret());
-    println!("pkce_verifier = {}", request.pkce_verifier.expose_secret());
-    println!("Store the three secrets securely until the callback; never log them.");
+    let mut endpoint = request.url.clone();
+    endpoint.set_query(None);
+    endpoint.set_fragment(None);
+    println!("authorization_endpoint = {endpoint}");
+    println!(
+        "Generated state, nonce and pkce_verifier ({} bytes of secret material); \
+         store them securely until the callback and never log them.",
+        request.state.expose_secret().len()
+            + request.nonce.expose_secret().len()
+            + request.pkce_verifier.expose_secret().len()
+    );
     Ok(())
 }
 

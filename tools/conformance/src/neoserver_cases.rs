@@ -99,6 +99,9 @@ fn run_pagination_cases(root: &Value) -> Result<()> {
         if let Some(limit) = case.get("limit").and_then(Value::as_u64) {
             request = request.with_limit(u32::try_from(limit)?);
         }
+        if let Some(cursor) = case.get("cursor").and_then(Value::as_str) {
+            request = request.with_cursor(cursor);
+        }
         let actual = match request.validate(max_page_size) {
             Ok(()) => "ok",
             Err(_) => "error",

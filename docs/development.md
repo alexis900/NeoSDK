@@ -1,8 +1,7 @@
 # Desarrollo, pruebas, versionado y CI/CD
 
-> Este documento describe la estrategia de desarrollo. F1, la parte de F2 (`session` + piloto
-> NeoHub) y el cliente `neoserver` de F3 están implementados con CI ejecutable; el segundo
-> consumidor de F2 y la validación de F3 por dos consumidores están pendientes de spike.
+> Este documento describe la estrategia de desarrollo. F1, F2 (`session` + pilotos NeoHub y
+> NeoDNS) y F3 (`neoserver` validado por dos consumidores) están implementados con CI ejecutable.
 
 ## Toolchain y requisitos
 
@@ -66,9 +65,9 @@ cargo doc --workspace --no-deps
 ### Presupuesto de dependencias y tamaño
 
 - `neosdk-core` no depende de HTTP, SQL ni runtime de aplicación.
-- La feature `neoid` añade `http`/`oidc`/`neoid` (`reqwest`/`rustls`, `jsonwebtoken`); `session`
-  aporta tokens opacos, hash, CSRF y `TokenCipher` sobre `core`; `neoserver` es opt-in y no lo
-  arrastra ninguna otra feature.
+- La feature `neoid` añade `http`/`oidc`/`neoid` (`reqwest`/`rustls`, `jsonwebtoken`, `httpdate`
+  y `tokio` sync para single-flight/`Retry-After`); `session` aporta tokens opacos, hash, CSRF y
+  `TokenCipher` sobre `core`; `neoserver` es opt-in y no lo arrastra ninguna otra feature.
 - Los consumidores pueden usar `default-features = false` y activar solo lo necesario; ningún
   dominio de aplicación (catálogo, sync, UI) entra en el SDK.
 - Todos los ficheros `.rs` se mantienen por debajo de 600 líneas (`cargo run -p xtask --

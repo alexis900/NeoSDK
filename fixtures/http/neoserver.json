@@ -46,28 +46,57 @@
       "name": "v1_catalog_v2",
       "document": {
         "api_version": "v1",
-        "supported_versions": ["v1"],
-        "capabilities": [
-          {"name": "catalog", "version": 2},
-          {"name": "search", "version": 1}
+        "supported_versions": [
+          "v1"
         ],
-        "limits": {"default_page_size": 25, "max_page_size": 100},
+        "capabilities": [
+          {
+            "name": "catalog",
+            "version": 2
+          },
+          {
+            "name": "search",
+            "version": 1
+          }
+        ],
+        "limits": {
+          "default_page_size": 25,
+          "max_page_size": 100
+        },
         "future_field": "accepted"
       },
       "expected_version": "v1",
       "expected_error": null,
       "checks": [
-        {"name": "catalog", "version": 2, "expected": true},
-        {"name": "catalog", "version": 3, "expected": false},
-        {"name": "search", "version": 1, "expected": true},
-        {"name": "missing", "version": 1, "expected": false}
+        {
+          "name": "catalog",
+          "version": 2,
+          "expected": true
+        },
+        {
+          "name": "catalog",
+          "version": 3,
+          "expected": false
+        },
+        {
+          "name": "search",
+          "version": 1,
+          "expected": true
+        },
+        {
+          "name": "missing",
+          "version": 1,
+          "expected": false
+        }
       ]
     },
     {
       "name": "unsupported_server_version",
       "document": {
         "api_version": "v2",
-        "supported_versions": ["v2"],
+        "supported_versions": [
+          "v2"
+        ],
         "capabilities": [],
         "limits": {}
       },
@@ -79,7 +108,12 @@
       "name": "malformed_capability_version",
       "document": {
         "api_version": "v1",
-        "capabilities": [{"name": "catalog", "version": 0}]
+        "capabilities": [
+          {
+            "name": "catalog",
+            "version": 0
+          }
+        ]
       },
       "expected_version": "v1",
       "expected_error": "protocol",
@@ -90,7 +124,10 @@
       "document": {
         "api_version": "v1",
         "capabilities": [],
-        "limits": {"default_page_size": 100, "max_page_size": 10}
+        "limits": {
+          "default_page_size": 100,
+          "max_page_size": 10
+        }
       },
       "expected_version": "v1",
       "expected_error": "protocol",
@@ -98,16 +135,85 @@
     }
   ],
   "pagination_cases": [
-    {"name": "valid_default", "limit": null, "max_page_size": 100, "expected": "ok"},
-    {"name": "valid_limit", "limit": 100, "max_page_size": 100, "expected": "ok"},
-    {"name": "zero_limit", "limit": 0, "max_page_size": 100, "expected": "error"},
-    {"name": "oversized_limit", "limit": 101, "max_page_size": 100, "expected": "error"}
+    {
+      "name": "valid_default",
+      "limit": null,
+      "max_page_size": 100,
+      "expected": "ok"
+    },
+    {
+      "name": "valid_limit",
+      "limit": 100,
+      "max_page_size": 100,
+      "expected": "ok"
+    },
+    {
+      "name": "zero_limit",
+      "limit": 0,
+      "max_page_size": 100,
+      "expected": "error"
+    },
+    {
+      "name": "oversized_limit",
+      "limit": 101,
+      "max_page_size": 100,
+      "expected": "error"
+    },
+    {
+      "name": "empty_cursor",
+      "limit": null,
+      "cursor": "",
+      "max_page_size": 100,
+      "expected": "error"
+    },
+    {
+      "name": "control_cursor",
+      "limit": null,
+      "cursor": "bad\ncursor",
+      "max_page_size": 100,
+      "expected": "error"
+    },
+    {
+      "name": "oversized_cursor",
+      "limit": null,
+      "cursor": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "max_page_size": 100,
+      "expected": "error"
+    }
   ],
   "retry_cases": [
-    {"method": "POST", "attempt": 0, "status": 503, "transport_retryable": false, "idempotent": false, "expected": false},
-    {"method": "POST", "attempt": 0, "status": 503, "transport_retryable": false, "idempotent": true, "expected": true},
-    {"method": "PUT", "attempt": 1, "status": 429, "transport_retryable": false, "idempotent": true, "expected": true},
-    {"method": "DELETE", "attempt": 0, "status": 503, "transport_retryable": false, "idempotent": false, "expected": false}
+    {
+      "method": "POST",
+      "attempt": 0,
+      "status": 503,
+      "transport_retryable": false,
+      "idempotent": false,
+      "expected": false
+    },
+    {
+      "method": "POST",
+      "attempt": 0,
+      "status": 503,
+      "transport_retryable": false,
+      "idempotent": true,
+      "expected": true
+    },
+    {
+      "method": "PUT",
+      "attempt": 1,
+      "status": 429,
+      "transport_retryable": false,
+      "idempotent": true,
+      "expected": true
+    },
+    {
+      "method": "DELETE",
+      "attempt": 0,
+      "status": 503,
+      "transport_retryable": false,
+      "idempotent": false,
+      "expected": false
+    }
   ],
   "m2m_case": {
     "capability": "client_credentials",

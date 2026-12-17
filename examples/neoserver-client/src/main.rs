@@ -11,7 +11,6 @@
 
 use std::sync::Arc;
 
-use neosdk::http::HttpClientConfig;
 use neosdk::neoserver::{
     BearerTokenSource, CursorPage, NeoServerClient, NeoServerConfig, PageRequest,
 };
@@ -32,11 +31,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let allow_loopback = std::env::var("NEOSERVER_ALLOW_LOOPBACK")
         .map(|value| value == "true")
         .unwrap_or(false);
-    let mut config = NeoServerConfig::new(base_url).with_http(HttpClientConfig {
-        allow_loopback_http: allow_loopback,
-        user_agent_product: "example-neoserver/0.3.0".to_owned(),
-        ..HttpClientConfig::default()
-    });
+    let mut config = NeoServerConfig::new(base_url);
+    config.http.allow_loopback_http = allow_loopback;
+    config.http.user_agent_product = format!("example-neoserver/{}", env!("CARGO_PKG_VERSION"));
     if let Ok(token) = std::env::var("NEOSERVER_TOKEN") {
         config = config.with_bearer(Arc::new(EnvToken(Some(SecretString::new(token)))));
     }

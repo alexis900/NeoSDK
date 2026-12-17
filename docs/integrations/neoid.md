@@ -19,7 +19,7 @@ Cada aplicación se registra en NeoID con su `slug` inmutable y su cliente OAuth
 | PKCE | Obligatorio S256 | Obligatorio S256 |
 | Redirect URI | Exacta: callback HTTPS del servicio | Loopback (`http://127.0.0.1:{puerto}/...`) o esquema privado registrado; nunca comodines |
 | Post-logout URI | Exacta: raíz o ruta del servicio | La registrada por la app |
-| Scopes | `openid profile email offline_access` + permisos de aplicación (`<app>.*`) | `openid profile email` (y `offline_access` solo si el host lo justifica) |
+| Scopes | `openid profile email offline_access` + permisos de aplicación (`<app>.*`) | `openid profile email` (y `offline_access` solo con `with_offline_access(true)`) |
 | Organización | `neoid_organization` como pista; `org_id` estable como verdad | Igual |
 
 NeoSDK valida la configuración al construir el cliente y falla rápido si `issuer`, `redirect_uri`,
@@ -53,13 +53,14 @@ sequenceDiagram
 Puntos clave:
 
 - `state` y `nonce` se generan con CSPRNG (32 bytes base64url) y el host los almacena de forma
-  segura hasta el callback. El SDK devuelve el `pkce_verifier` al host y no lo persiste.
+  segura hasta el callback. El SDK devuelve el `pkce_verifier` al host y no lo persiste. La
+  validación de `state` de un solo uso y su TTL son responsabilidad del host.
 - El callback consume el estado de un solo uso; un estado ausente, expirado o reutilizado es error
   `Authentication` sin filtrar detalles.
 - `iss` se compara exactamente con el `issuer` configurado; `aud` contiene `client_id`; la firma
   es RS256 con `kid` de JWKS. Un `kid` desconocido fuerza un único refresco de JWKS; se rechazan
   algoritmos distintos, `jku`/`x5u` y claves no válidas.
-- El skew de reloj admitido es ≤60 s; el host puede inyectar un reloj de pruebas, pero no
+- El skew de reloj admitido es ≤60 s usando el reloj del sistema; no existe opción para
   desactivar la validación en producción.
 - El canje de cliente público no envía `client_secret`; el de cliente confidencial usa Basic por
   defecto. El host puede usar `client_secret_post` solo si el proveedor lo exige y está
@@ -72,14 +73,15 @@ Puntos clave:
 ## Obtención y renovación de credenciales
 
 - **Refresh rotatorio:** cada uso devuelve un refresh nuevo; el host reemplaza el anterior de
-  forma atómica en su almacén. Si el refresh falla o es rechazado, el SDK devuelve
-  `Authentication` y el host debe revocar su sesión local. No se reintenta el refresh
-  automáticamente para evitar reutilización.
-- **Concurrencia:** `neosdk-oidc` ofrece single-flight por token/sesión para que dos peticiones
-  concurrentes no usen el mismo refresh a la vez (el host puede usar el candado del SDK o
-  serializar en su servicio). NeoID revoca la familia si detecta reutilización.
-- **Access token:** vida por defecto 600 s; el SDK expone `expires_in`/`expires_at` y el host
-  renueva con margen configurable (por ejemplo 60 s) antes de usarlo.
+  forma atómica en su almacén. Un rechazo del token endpoint devuelve
+  `Authentication(TokenRejected)`; un fallo de red/transporte devuelve `Transport`. En ambos
+  casos el host debe revocar su sesión local. No se reintenta el refresh automáticamente para
+  evitar reutilización.
+- **Concurrencia:** `neosdk-oidc` implementa single-flight por refresh token para que dos
+  peticiones concurrentes con el mismo refresh compartan una sola llamada al proveedor. NeoID
+  revoca la familia si detecta reutilización secuencial.
+- **Access token:** vida por defecto 600 s; el SDK expone `expires_in` y el host calcula
+  `expires_at` y renueva con margen configurable (por ejemplo 60 s) antes de usarlo.
 - **ID token:** se valida al canjear y al recibir uno nuevo en refresh. En refresh el `nonce`
   puede no venir; si viene, debe coincidir con el original y el host conserva el nonce de la
   sesión si quiere exigirlo.
@@ -87,7 +89,7 @@ Puntos clave:
   el access token contra APIs de negocio de NeoID (esas exigen cookie de sesión/membresía).
 - **Tokens en memoria/servidor:** `TokenSet` usa `SecretString`; el host cifra los tokens en su
   almacén (PostgreSQL con AES-256-GCM, Tink/Keystore en Android, etc.). El SDK aporta
-  `SecretCipher` opcional, no un almacén.
+  `TokenCipher` opcional, no un almacén.
 - **Logout y revocación:** `revoke(refresh_token)` llama a `/oauth2/revoke` con autenticación de
   cliente; `end_session_url(id_token_hint)` construye `/oauth2/logout` con
   `post_logout_redirect_uri` registrado. El host borra su sesión local aunque NeoID no esté
@@ -148,7 +150,7 @@ Decisión de NeoSDK:
 | Multi-organización en una app limitada (#208) | Una app sirve a una organización | Perfil mono-organización con `org_id`; no inventar multi-tenant local |
 | Claim `permissions` depende de scopes pedidos | Si no se piden scopes, claim incompleto | Construir scopes desde catálogo de permisos de la app; documentar y testear |
 | `max_age`/`prompt` históricamente limitados | Step-up no siempre forzable | El host envía `prompt=login` cuando esté soportado y revalida `auth_time`/`aal`; no asumir disponibilidad |
-| `UserInfo` puede omitir `aal`/`amr` | Variación entre versiones | Normalizar desde ID token validado y permitir override de UserInfo si viene |
+| `UserInfo` puede omitir `aal`/`amr` | Variación entre versiones | Normalizar solo desde el ID token validado; UserInfo no sobrescribe assurance |
 
 ## Pruebas de contrato con NeoID
 

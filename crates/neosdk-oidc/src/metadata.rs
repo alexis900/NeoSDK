@@ -27,6 +27,12 @@ pub struct ProviderMetadata {
     /// RP-initiated logout endpoint.
     #[serde(default)]
     pub end_session_endpoint: Option<String>,
+    /// Supported response types.
+    #[serde(default)]
+    pub response_types_supported: Vec<String>,
+    /// Supported grant types.
+    #[serde(default)]
+    pub grant_types_supported: Vec<String>,
     /// Supported PKCE methods.
     #[serde(default)]
     pub code_challenge_methods_supported: Vec<String>,
@@ -58,6 +64,22 @@ impl ProviderMetadata {
         allow_loopback_http: bool,
     ) -> Result<Endpoints, SdkError> {
         if self.issuer != expected_issuer {
+            return Err(SdkError::Protocol(ProtocolError::InvalidResponse));
+        }
+        if !self.response_types_supported.is_empty()
+            && !self
+                .response_types_supported
+                .iter()
+                .any(|response_type| response_type == "code")
+        {
+            return Err(SdkError::Protocol(ProtocolError::InvalidResponse));
+        }
+        if !self.grant_types_supported.is_empty()
+            && !self
+                .grant_types_supported
+                .iter()
+                .any(|grant| grant == "authorization_code")
+        {
             return Err(SdkError::Protocol(ProtocolError::InvalidResponse));
         }
         if !self.code_challenge_methods_supported.is_empty()
@@ -136,6 +158,16 @@ mod tests {
                 .validate("https://other.example.test", false)
                 .is_err()
         );
+    }
+
+    #[test]
+    fn rejects_unsupported_response_and_grant_types() {
+        let mut metadata = base_metadata();
+        metadata.response_types_supported = vec!["token".to_owned()];
+        assert!(metadata.validate("https://id.example.test", false).is_err());
+        let mut metadata = base_metadata();
+        metadata.grant_types_supported = vec!["client_credentials".to_owned()];
+        assert!(metadata.validate("https://id.example.test", false).is_err());
     }
 
     #[test]

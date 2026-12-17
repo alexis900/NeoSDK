@@ -1,12 +1,15 @@
 //! Reqwest-backed HTTP client implementation.
 
-use std::time::Duration;
+use std::error::Error as _;
+use std::time::{Duration, Instant, SystemTime};
 
 use neosdk_core::{ConfigError, ProblemDetails, SdkError, TransportError, TransportErrorKind};
-use reqwest::header::{AUTHORIZATION, CONTENT_TYPE, RETRY_AFTER};
+use reqwest::header::{AUTHORIZATION, CONTENT_TYPE, HeaderName, HeaderValue, RETRY_AFTER};
 use reqwest::{Certificate, Method, StatusCode};
 
-use crate::config::{HARD_MAX_RESPONSE_BYTES, HttpClientConfig, HttpMethod, RetryPolicy};
+use crate::config::{
+    HARD_MAX_RESPONSE_BYTES, HttpClientConfig, HttpMethod, MAX_RETRY_AFTER_SECONDS, RetryPolicy,
+};
 use crate::request::{HttpRequest, HttpResponse, RequestAuth, RequestBody};
 
 /// HTTP client with strict TLS, response limits and sanitized errors.
@@ -39,34 +42,40 @@ impl HttpClient {
         config.validate()?;
         let user_agent = config.user_agent()?;
         let mut builder = reqwest::Client::builder()
+            .no_proxy()
             .redirect(reqwest::redirect::Policy::none())
             .timeout(config.timeout)
             .connect_timeout(config.connect_timeout)
             .user_agent(user_agent);
+        let mut has_custom_ca = false;
         if let Some(pem) = config.additional_root_ca_pem.as_deref() {
-            let text = std::str::from_utf8(pem).map_err(|_| ConfigError::InvalidValue {
-                field: "http.additional_root_ca_pem",
-                reason: "invalid PEM root certificate",
-            })?;
-            if !text.contains("-----BEGIN CERTIFICATE-----")
-                || !text.contains("-----END CERTIFICATE-----")
-            {
+            let certificates =
+                Certificate::from_pem_bundle(pem).map_err(|_| ConfigError::InvalidValue {
+                    field: "http.additional_root_ca_pem",
+                    reason: "invalid PEM root certificate",
+                })?;
+            if certificates.is_empty() {
                 return Err(ConfigError::InvalidValue {
                     field: "http.additional_root_ca_pem",
                     reason: "invalid PEM root certificate",
                 }
                 .into());
             }
-            let certificate =
-                Certificate::from_pem(pem).map_err(|_| ConfigError::InvalidValue {
+            for certificate in certificates {
+                builder = builder.add_root_certificate(certificate);
+            }
+            has_custom_ca = true;
+        }
+        let client = builder.build().map_err(|_| {
+            if has_custom_ca {
+                SdkError::Configuration(ConfigError::InvalidValue {
                     field: "http.additional_root_ca_pem",
                     reason: "invalid PEM root certificate",
-                })?;
-            builder = builder.add_root_certificate(certificate);
-        }
-        let client = builder
-            .build()
-            .map_err(|_| SdkError::Transport(TransportError::new(TransportErrorKind::Other)))?;
+                })
+            } else {
+                SdkError::Transport(TransportError::new(TransportErrorKind::Other))
+            }
+        })?;
         Ok(Self {
             client,
             max_response_bytes: config.max_response_bytes,
@@ -114,11 +123,17 @@ impl HttpClient {
         let retry = request.retry.clone().unwrap_or_else(|| self.retry.clone());
         retry.validate()?;
         validate_headers(&request.headers)?;
+        validate_auth(&request.auth)?;
         let explicitly_idempotent = request.idempotent;
+        let deadline = Instant::now() + timeout;
 
         let mut attempt = 0_u32;
         loop {
-            let result = self.send_once(&request, max_bytes, timeout).await;
+            let remaining = deadline.saturating_duration_since(Instant::now());
+            if remaining.is_zero() {
+                return Err(timeout_error());
+            }
+            let result = self.send_once(&request, max_bytes, remaining).await;
             match result {
                 Ok(raw) => {
                     let status = raw.status;
@@ -130,11 +145,21 @@ impl HttpClient {
                         explicitly_idempotent,
                     ) {
                         let retry_after = parse_retry_after(&raw.headers);
-                        tokio::time::sleep(retry.delay(attempt, retry_after)).await;
+                        if retry_after.is_some_and(|delay| {
+                            delay > Duration::from_secs(MAX_RETRY_AFTER_SECONDS)
+                        }) {
+                            return finalize_response(raw, request.raw_status);
+                        }
+                        let delay = retry.delay(attempt, retry_after);
+                        let remaining = deadline.saturating_duration_since(Instant::now());
+                        if delay >= remaining {
+                            return Err(timeout_error());
+                        }
+                        tokio::time::sleep(delay).await;
                         attempt += 1;
                         continue;
                     }
-                    return map_raw_response(raw);
+                    return finalize_response(raw, request.raw_status);
                 }
                 Err(error) => {
                     let retryable = matches!(error, RawError::Transport(ref t) if t.is_retryable());
@@ -145,7 +170,12 @@ impl HttpClient {
                         retryable,
                         explicitly_idempotent,
                     ) {
-                        tokio::time::sleep(retry.delay(attempt, None)).await;
+                        let delay = retry.delay(attempt, None);
+                        let remaining = deadline.saturating_duration_since(Instant::now());
+                        if delay >= remaining {
+                            return Err(timeout_error());
+                        }
+                        tokio::time::sleep(delay).await;
                         attempt += 1;
                         continue;
                     }
@@ -227,6 +257,10 @@ enum RawError {
     Transport(TransportError),
 }
 
+fn timeout_error() -> SdkError {
+    SdkError::Transport(TransportError::new(TransportErrorKind::Timeout))
+}
+
 fn validate_limit(limit: usize) -> Result<usize, SdkError> {
     if limit == 0 || limit > HARD_MAX_RESPONSE_BYTES {
         return Err(ConfigError::InvalidValue {
@@ -240,13 +274,31 @@ fn validate_limit(limit: usize) -> Result<usize, SdkError> {
 
 fn validate_headers(headers: &[(String, String)]) -> Result<(), SdkError> {
     for (name, value) in headers {
-        if name.is_empty()
-            || value.bytes().any(|byte| byte == b'\r' || byte == b'\n')
-            || name.eq_ignore_ascii_case(AUTHORIZATION.as_str())
+        if name.eq_ignore_ascii_case(AUTHORIZATION.as_str())
+            || HeaderName::from_bytes(name.as_bytes()).is_err()
+            || HeaderValue::from_str(value).is_err()
         {
             return Err(ConfigError::InvalidValue {
                 field: "http.header",
                 reason: "invalid header name/value or use bearer/basic helper",
+            }
+            .into());
+        }
+    }
+    Ok(())
+}
+
+fn validate_auth(auth: &RequestAuth) -> Result<(), SdkError> {
+    if let RequestAuth::Bearer(token) = auth {
+        let value = token.expose_secret();
+        if value.is_empty()
+            || value.len() > 16 * 1024
+            || value.bytes().any(|byte| !(0x21..=0x7e).contains(&byte))
+            || HeaderValue::from_str(&format!("Bearer {value}")).is_err()
+        {
+            return Err(ConfigError::InvalidValue {
+                field: "http.auth",
+                reason: "invalid bearer token",
             }
             .into());
         }
@@ -268,16 +320,52 @@ fn collect_headers(response: &reqwest::Response) -> Vec<(String, String)> {
 }
 
 fn parse_retry_after(headers: &[(String, String)]) -> Option<Duration> {
-    headers
+    let value = headers
         .iter()
         .find(|(name, _)| name == RETRY_AFTER.as_str())
-        .and_then(|(_, value)| value.trim().parse::<u64>().ok())
-        .map(Duration::from_secs)
+        .map(|(_, value)| value.trim())?;
+    if let Ok(seconds) = value.parse::<u64>() {
+        return Some(Duration::from_secs(seconds));
+    }
+    httpdate::parse_http_date(value).ok().map(|when| {
+        when.duration_since(SystemTime::now())
+            .unwrap_or(Duration::ZERO)
+    })
+}
+
+fn cap_retry_after(delay: Option<Duration>) -> Option<Duration> {
+    delay.map(|delay| delay.min(Duration::from_secs(MAX_RETRY_AFTER_SECONDS)))
+}
+
+fn is_tls_error(error: &reqwest::Error) -> bool {
+    error
+        .source()
+        .is_some_and(|source| error_chain_contains_rustls(source, 0))
+}
+
+fn error_chain_contains_rustls(error: &(dyn std::error::Error + 'static), depth: u8) -> bool {
+    if depth > 16 {
+        return false;
+    }
+    if error.downcast_ref::<rustls::Error>().is_some() {
+        return true;
+    }
+    if let Some(io_error) = error.downcast_ref::<std::io::Error>()
+        && let Some(inner) = io_error.get_ref()
+        && error_chain_contains_rustls(inner, depth + 1)
+    {
+        return true;
+    }
+    error
+        .source()
+        .is_some_and(|source| error_chain_contains_rustls(source, depth + 1))
 }
 
 fn map_reqwest_error(error: reqwest::Error) -> RawError {
     let kind = if error.is_timeout() {
         TransportErrorKind::Timeout
+    } else if is_tls_error(&error) {
+        TransportErrorKind::Tls
     } else if error.is_connect() {
         TransportErrorKind::Connect
     } else if error.is_redirect() {
@@ -296,33 +384,55 @@ fn raw_error_to_sdk(error: RawError) -> SdkError {
     }
 }
 
-fn map_raw_response(raw: RawResponse) -> Result<HttpResponse, SdkError> {
-    if (300..400).contains(&raw.status) {
+fn finalize_response(raw: RawResponse, raw_status: bool) -> Result<HttpResponse, SdkError> {
+    if raw_status {
+        Ok(HttpResponse::new(raw.status, raw.headers, raw.body))
+    } else {
+        map_response(raw.status, raw.headers, raw.body)
+    }
+}
+
+pub(crate) fn map_response(
+    status: u16,
+    headers: Vec<(String, String)>,
+    body: Vec<u8>,
+) -> Result<HttpResponse, SdkError> {
+    if (300..400).contains(&status) && status != 304 {
         return Err(SdkError::Transport(TransportError::new(
             TransportErrorKind::Protocol,
         )));
     }
-    if raw.status == 429 {
-        let retry_after = parse_retry_after(&raw.headers);
+    if status == 429 {
+        let retry_after = cap_retry_after(parse_retry_after(&headers));
         return Err(SdkError::RateLimited { retry_after });
     }
-    if raw.status >= 400 {
-        let content_type = raw
-            .headers
+    if status >= 400 {
+        let content_type = headers
             .iter()
             .find(|(name, _)| name == "content-type")
             .map(|(_, value)| value.as_str())
             .unwrap_or("");
-        if content_type.starts_with("application/problem+json")
-            && let Ok(problem) = serde_json::from_slice::<ProblemDetails>(&raw.body)
-        {
+        let is_problem = content_type.split(';').next().is_some_and(|media| {
+            media
+                .trim()
+                .eq_ignore_ascii_case("application/problem+json")
+        });
+        if is_problem && let Ok(mut problem) = serde_json::from_slice::<ProblemDetails>(&body) {
+            problem.status = status;
+            if problem.title.is_empty() {
+                problem.title = StatusCode::from_u16(status)
+                    .ok()
+                    .and_then(|code| code.canonical_reason())
+                    .unwrap_or("HTTP error")
+                    .to_owned();
+            }
             return Err(problem.into());
         }
-        let title = StatusCode::from_u16(raw.status)
+        let title = StatusCode::from_u16(status)
             .ok()
-            .and_then(|status| status.canonical_reason())
+            .and_then(|code| code.canonical_reason())
             .unwrap_or("HTTP error");
-        return Err(ProblemDetails::from_status(raw.status, title).into());
+        return Err(ProblemDetails::from_status(status, title).into());
     }
-    Ok(HttpResponse::new(raw.status, raw.headers, raw.body))
+    Ok(HttpResponse::new(status, headers, body))
 }

@@ -1,29 +1,38 @@
-//! JWKS cache with refresh on unknown `kid`.
+//! JWKS cache with single-flight refresh on an unknown `kid`.
 
 use std::collections::HashMap;
-use std::sync::Mutex;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use base64::Engine as _;
+use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use jsonwebtoken::DecodingKey;
-use neosdk_core::{ProtocolError, SdkError};
-use neosdk_http::{HttpClient, HttpMethod};
+use neosdk_core::{ProtocolError, SdkError, TransportError, TransportErrorKind};
+use neosdk_http::{HttpClient, HttpMethod, RetryPolicy};
 use serde::Deserialize;
 use serde_json::Value;
+use tokio::sync::Mutex;
 use url::Url;
 
 const JWKS_TTL: Duration = Duration::from_secs(300);
+const MIN_RSA_MODULUS_BYTES: usize = 256;
 
 #[derive(Clone)]
 pub(crate) struct JwksCache {
     client: HttpClient,
     url: Url,
     ttl: Duration,
-    cache: std::sync::Arc<Mutex<Option<CacheEntry>>>,
+    cache: Arc<Mutex<CacheState>>,
+}
+
+struct CacheState {
+    entry: Option<CacheEntry>,
 }
 
 struct CacheEntry {
     fetched_at: Instant,
     keys: HashMap<String, DecodingKey>,
+    forced_refresh: bool,
 }
 
 #[derive(Debug, Deserialize)]
@@ -50,46 +59,54 @@ impl JwksCache {
             client,
             url,
             ttl: JWKS_TTL,
-            cache: std::sync::Arc::new(Mutex::new(None)),
+            cache: Arc::new(Mutex::new(CacheState { entry: None })),
         }
     }
 
     pub(crate) async fn key(&self, kid: &str) -> Result<DecodingKey, SdkError> {
+        let mut guard = self.cache.lock().await;
+        let mut forced = false;
+        if let Some(entry) = guard.entry.as_ref()
+            && entry.fetched_at.elapsed() < self.ttl
         {
-            let guard = self
-                .cache
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner);
-            if let Some(entry) = guard.as_ref()
-                && entry.fetched_at.elapsed() < self.ttl
-                && let Some(key) = entry.keys.get(kid)
-            {
+            if let Some(key) = entry.keys.get(kid) {
                 return Ok(key.clone());
             }
+            if entry.forced_refresh {
+                return Err(SdkError::Protocol(ProtocolError::InvalidToken));
+            }
+            forced = true;
         }
-        self.fetch(kid).await
-    }
-
-    async fn fetch(&self, kid: &str) -> Result<DecodingKey, SdkError> {
         let response = self
             .client
             .request_url(HttpMethod::Get, self.url.as_str())?
+            .retry(RetryPolicy::none())
             .send()
-            .await?;
+            .await
+            .map_err(sanitize_jwks_error)?;
         let document: JwksDocument = response
             .json()
             .map_err(|_| SdkError::Protocol(ProtocolError::InvalidJwks))?;
         let keys = parse_keys(document)?;
         let selected = keys.get(kid).cloned();
-        let mut guard = self
-            .cache
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        *guard = Some(CacheEntry {
-            fetched_at: Instant::now(),
-            keys,
-        });
+        *guard = CacheState {
+            entry: Some(CacheEntry {
+                fetched_at: Instant::now(),
+                keys,
+                forced_refresh: forced,
+            }),
+        };
         selected.ok_or(SdkError::Protocol(ProtocolError::InvalidToken))
+    }
+}
+
+fn sanitize_jwks_error(error: SdkError) -> SdkError {
+    match error {
+        SdkError::Api(problem) if problem.status >= 500 => {
+            SdkError::Transport(TransportError::new(TransportErrorKind::Other))
+        }
+        SdkError::Api(_) => SdkError::Protocol(ProtocolError::InvalidJwks),
+        other => other,
     }
 }
 
@@ -97,6 +114,14 @@ fn parse_keys(document: JwksDocument) -> Result<HashMap<String, DecodingKey>, Sd
     let mut keys = HashMap::new();
     for key in document.keys {
         if key.extra.contains_key("jku") || key.extra.contains_key("x5u") {
+            continue;
+        }
+        if let Some(key_ops) = key.extra.get("key_ops").and_then(Value::as_array)
+            && !key_ops
+                .iter()
+                .filter_map(Value::as_str)
+                .any(|operation| operation == "verify")
+        {
             continue;
         }
         let Some(kid) = key.kid else { continue };
@@ -115,8 +140,16 @@ fn parse_keys(document: JwksDocument) -> Result<HashMap<String, DecodingKey>, Sd
         if n.is_empty() || e.is_empty() {
             continue;
         }
-        if let Ok(decoding) = DecodingKey::from_rsa_components(&n, &e) {
-            keys.insert(kid, decoding);
+        let Ok(modulus) = URL_SAFE_NO_PAD.decode(n.trim_end_matches('=')) else {
+            continue;
+        };
+        if modulus.len() < MIN_RSA_MODULUS_BYTES {
+            continue;
+        }
+        if let Ok(decoding) = DecodingKey::from_rsa_components(&n, &e)
+            && keys.insert(kid, decoding).is_some()
+        {
+            return Err(SdkError::Protocol(ProtocolError::InvalidJwks));
         }
     }
     if keys.is_empty() {
@@ -135,6 +168,21 @@ mod tests {
     fn rejects_empty_and_non_rsa_key_sets() {
         let document: JwksDocument = serde_json::from_str(
             r#"{"keys":[{"kty":"EC","kid":"k1","use":"sig"},{"kty":"RSA","kid":"k2","jku":"https://evil","n":"AQAB","e":"AQAB"}]}"#,
+        )
+        .expect("jwks");
+        assert!(matches!(
+            parse_keys(document),
+            Err(SdkError::Protocol(ProtocolError::InvalidJwks))
+        ));
+    }
+
+    #[test]
+    fn rejects_duplicate_kid_and_small_rsa_keys() {
+        let document: JwksDocument = serde_json::from_str(
+            r#"{"keys":[
+                {"kty":"RSA","kid":"dup","n":"AQAB","e":"AQAB"},
+                {"kty":"RSA","kid":"dup","n":"AQAB","e":"AQAB"}
+            ]}"#,
         )
         .expect("jwks");
         assert!(matches!(

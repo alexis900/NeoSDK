@@ -73,6 +73,41 @@
       "allow_loopback_http": false,
       "allow_custom": false,
       "expected": "error"
+    },
+    {
+      "kind": "issuer",
+      "value": "https://id.example.test/tenant/",
+      "allow_loopback_http": false,
+      "expected": "ok",
+      "expected_value": "https://id.example.test/tenant/"
+    },
+    {
+      "kind": "redirect",
+      "value": "https://app.example.test/cb/*",
+      "allow_loopback_http": false,
+      "allow_custom": false,
+      "expected": "error"
+    },
+    {
+      "kind": "redirect",
+      "value": "javascript:alert(1)",
+      "allow_loopback_http": false,
+      "allow_custom": true,
+      "expected": "error"
+    },
+    {
+      "kind": "redirect",
+      "value": "data:text/html,hi",
+      "allow_loopback_http": false,
+      "allow_custom": true,
+      "expected": "error"
+    },
+    {
+      "kind": "redirect",
+      "value": "file:///etc/passwd",
+      "allow_loopback_http": false,
+      "allow_custom": true,
+      "expected": "error"
     }
   ],
   "problem_cases": [

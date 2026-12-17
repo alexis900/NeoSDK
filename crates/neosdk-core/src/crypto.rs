@@ -10,6 +10,7 @@ use rand::rngs::OsRng;
 use sha2::{Digest as _, Sha256};
 use subtle::ConstantTimeEq as _;
 use thiserror::Error;
+use zeroize::Zeroize as _;
 
 use crate::secret::SecretString;
 
@@ -56,9 +57,14 @@ pub fn sha256(value: &[u8]) -> [u8; 32] {
 }
 
 /// Compares two byte slices in constant time.
+///
+/// Both inputs are digested with SHA-256 and the fixed-size digests are
+/// compared with `subtle`, avoiding early returns on differing lengths.
 #[must_use]
 pub fn constant_time_eq(left: &[u8], right: &[u8]) -> bool {
-    left.ct_eq(right).into()
+    let left_digest = sha256(left);
+    let right_digest = sha256(right);
+    left_digest.ct_eq(&right_digest).into()
 }
 
 /// Computes the PKCE S256 challenge for a verifier.
@@ -93,10 +99,12 @@ impl TokenCipher {
         }
         let hkdf = Hkdf::<Sha256>::new(Some(b"neosdk.session.v1"), bytes);
         let mut key = [0_u8; 32];
-        hkdf.expand(b"aes-256-gcm", &mut key)
-            .map_err(|_| CryptoError::KeySetup)?;
-        let cipher = Aes256Gcm::new_from_slice(&key).map_err(|_| CryptoError::KeySetup)?;
-        Ok(Self { cipher })
+        let result = hkdf
+            .expand(b"aes-256-gcm", &mut key)
+            .map_err(|_| CryptoError::KeySetup)
+            .and_then(|()| Aes256Gcm::new_from_slice(&key).map_err(|_| CryptoError::KeySetup));
+        key.zeroize();
+        Ok(Self { cipher: result? })
     }
 
     /// Encrypts a secret bound to the given additional authenticated data.
@@ -139,12 +147,15 @@ impl TokenCipher {
         }
         let nonce = &ciphertext[1..1 + NONCE_LEN];
         let body = &ciphertext[1 + NONCE_LEN..];
-        let plaintext = self
+        let mut plaintext = self
             .cipher
             .decrypt(Nonce::from_slice(nonce), Payload { msg: body, aad })
             .map_err(|_| CryptoError::Decrypt)?;
-        let plaintext = String::from_utf8(plaintext).map_err(|_| CryptoError::Decrypt)?;
-        Ok(SecretString::new(plaintext))
+        let result = std::str::from_utf8(&plaintext)
+            .map(str::to_owned)
+            .map_err(|_| CryptoError::Decrypt);
+        plaintext.zeroize();
+        Ok(SecretString::new(result?))
     }
 }
 
@@ -176,6 +187,7 @@ mod tests {
         assert_ne!(sha256(b"abc"), sha256(b"abd"));
         assert!(constant_time_eq(b"abc", b"abc"));
         assert!(!constant_time_eq(b"abc", b"abd"));
+        assert!(!constant_time_eq(b"abc", b"abcd"));
     }
 
     #[test]

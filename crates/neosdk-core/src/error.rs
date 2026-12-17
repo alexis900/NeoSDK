@@ -9,7 +9,7 @@ use crate::crypto::CryptoError;
 use crate::problem::ProblemDetails;
 
 /// Top-level SDK error. `Debug` and `Display` never include secrets.
-#[derive(Debug, Error)]
+#[derive(Debug, Clone, Error)]
 #[non_exhaustive]
 pub enum SdkError {
     /// Invalid configuration or URL.

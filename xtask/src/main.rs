@@ -29,23 +29,62 @@ fn check_arch() -> Result<()> {
     let allowlist = allowlist(&root.join("docs/architecture/modules.toml"))?;
     let known: BTreeSet<&str> = allowlist.keys().map(String::as_str).collect();
 
+    for entry in std::fs::read_dir(root.join("crates")).context("cannot read crates directory")? {
+        let entry = entry?;
+        let path = entry.path();
+        if !path.is_dir() {
+            continue;
+        }
+        let Some(module) = path.file_name().and_then(|name| name.to_str()) else {
+            continue;
+        };
+        if !known.contains(module) {
+            bail!("crate {module} is missing from docs/architecture/modules.toml");
+        }
+    }
+
     for (module, allowed) in &allowlist {
         let manifest = root.join("crates").join(module).join("Cargo.toml");
+        if !manifest.is_file() {
+            bail!("module {module} is missing from crates/");
+        }
         let content = std::fs::read_to_string(&manifest)
             .with_context(|| format!("cannot read {}", manifest.display()))?;
         let document: toml::Value = toml::from_str(&content)?;
-        let Some(dependencies) = document.get("dependencies").and_then(toml::Value::as_table)
-        else {
-            continue;
-        };
-        for dependency in dependencies.keys() {
-            if known.contains(dependency.as_str()) && !allowed.contains(dependency) {
-                bail!("{module} depends on {dependency}, which is not allowed");
+        for table in dependency_tables(&document) {
+            for (name, specification) in table {
+                let package = specification
+                    .as_table()
+                    .and_then(|value| value.get("package"))
+                    .and_then(toml::Value::as_str)
+                    .unwrap_or(name.as_str());
+                if known.contains(package) && !allowed.contains(package) {
+                    bail!("{module} depends on {package}, which is not allowed");
+                }
             }
         }
     }
     println!("architecture: ok");
     Ok(())
+}
+
+fn dependency_tables(document: &toml::Value) -> Vec<&toml::Table> {
+    let mut tables = Vec::new();
+    for key in ["dependencies", "dev-dependencies", "build-dependencies"] {
+        if let Some(table) = document.get(key).and_then(toml::Value::as_table) {
+            tables.push(table);
+        }
+    }
+    if let Some(targets) = document.get("target").and_then(toml::Value::as_table) {
+        for target in targets.values() {
+            for key in ["dependencies", "dev-dependencies", "build-dependencies"] {
+                if let Some(table) = target.get(key).and_then(toml::Value::as_table) {
+                    tables.push(table);
+                }
+            }
+        }
+    }
+    tables
 }
 
 fn check_lines() -> Result<()> {

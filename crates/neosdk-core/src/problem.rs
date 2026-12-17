@@ -7,14 +7,16 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 /// A structured HTTP error following RFC 9457.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 pub struct ProblemDetails {
     /// URI identifying the problem type.
-    #[serde(rename = "type")]
+    #[serde(rename = "type", default = "default_kind")]
     pub kind: String,
     /// Short human-readable summary.
+    #[serde(default)]
     pub title: String,
     /// HTTP status code.
+    #[serde(default)]
     pub status: u16,
     /// Optional explanation for this occurrence.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -25,6 +27,24 @@ pub struct ProblemDetails {
     /// Additional extension members not defined by RFC 9457.
     #[serde(flatten)]
     pub extensions: BTreeMap<String, Value>,
+}
+
+impl fmt::Debug for ProblemDetails {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("ProblemDetails")
+            .field("kind", &self.kind)
+            .field("title", &self.title)
+            .field("status", &self.status)
+            .field("detail_len", &self.detail.as_ref().map_or(0, String::len))
+            .field("instance_present", &self.instance.is_some())
+            .field("extension_count", &self.extensions.len())
+            .finish()
+    }
+}
+
+fn default_kind() -> String {
+    "about:blank".to_owned()
 }
 
 impl fmt::Display for ProblemDetails {
@@ -59,6 +79,20 @@ impl ProblemDetails {
 #[cfg(test)]
 mod tests {
     use super::ProblemDetails;
+
+    #[test]
+    fn applies_rfc_defaults_and_redacts_debug() {
+        let problem: ProblemDetails = serde_json::from_str(
+            r#"{"detail":"secret-provider-detail","extra":"secret-extension"}"#,
+        )
+        .expect("minimal problem");
+        assert_eq!(problem.kind, "about:blank");
+        assert!(problem.title.is_empty());
+        assert_eq!(problem.status, 0);
+        let debug = format!("{problem:?}");
+        assert!(!debug.contains("secret-provider-detail"));
+        assert!(!debug.contains("secret-extension"));
+    }
 
     #[test]
     fn parses_rfc_fields_and_extensions() {

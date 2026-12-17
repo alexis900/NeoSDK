@@ -1,6 +1,7 @@
 //! ID token claims and claim-level validation.
 
 use std::collections::BTreeMap;
+use std::fmt;
 
 use neosdk_core::{ProtocolError, SdkError, SecretString};
 use serde::Deserialize;
@@ -9,7 +10,7 @@ use serde_json::Value;
 const CLOCK_SKEW_SECONDS: i64 = 60;
 
 /// Validated ID token claims with additional provider claims preserved.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Clone, Deserialize)]
 pub struct IdTokenClaims {
     /// Issuer (`iss`).
     #[serde(rename = "iss")]
@@ -26,6 +27,9 @@ pub struct IdTokenClaims {
     /// Issued-at timestamp (`iat`).
     #[serde(rename = "iat")]
     pub issued_at: i64,
+    /// Not-before timestamp (`nbf`), when present.
+    #[serde(default)]
+    pub not_before: Option<i64>,
     /// Nonce (`nonce`).
     #[serde(default)]
     pub nonce: Option<String>,
@@ -44,6 +48,26 @@ pub struct IdTokenClaims {
     /// Additional provider-specific claims (including NeoID profile claims).
     #[serde(flatten)]
     pub extra: BTreeMap<String, Value>,
+}
+
+impl fmt::Debug for IdTokenClaims {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("IdTokenClaims")
+            .field("issuer", &self.issuer)
+            .field("subject", &self.subject)
+            .field("audience_count", &self.audience.len())
+            .field("expires_at", &self.expires_at)
+            .field("issued_at", &self.issued_at)
+            .field("not_before", &self.not_before)
+            .field("nonce_present", &self.nonce.is_some())
+            .field("auth_time", &self.auth_time)
+            .field("acr", &self.acr)
+            .field("amr_count", &self.amr.len())
+            .field("azp", &self.azp)
+            .field("extra_claim_count", &self.extra.len())
+            .finish()
+    }
 }
 
 impl IdTokenClaims {
@@ -83,25 +107,40 @@ impl IdTokenClaims {
         require_nonce: bool,
         now: i64,
     ) -> Result<(), SdkError> {
-        if self.issuer != issuer {
+        if self.issuer != issuer
+            || self.subject.trim().is_empty()
+            || !self.audience.iter().any(|audience| audience == client_id)
+        {
             return Err(SdkError::Protocol(ProtocolError::InvalidToken));
         }
-        if !self.audience.iter().any(|audience| audience == client_id) {
+        if self.azp.as_deref().is_some_and(|azp| azp != client_id)
+            || (self.audience.len() > 1 && self.azp.as_deref() != Some(client_id))
+        {
             return Err(SdkError::Protocol(ProtocolError::InvalidToken));
         }
         if self.expires_at <= now - CLOCK_SKEW_SECONDS || self.issued_at > now + CLOCK_SKEW_SECONDS
         {
             return Err(SdkError::Protocol(ProtocolError::InvalidToken));
         }
-        if let Some(expected) = expected_nonce {
+        if let Some(not_before) = self.not_before
+            && not_before > now + CLOCK_SKEW_SECONDS
+        {
+            return Err(SdkError::Protocol(ProtocolError::InvalidToken));
+        }
+        if require_nonce {
+            let expected = expected_nonce
+                .filter(|nonce| !nonce.is_empty())
+                .ok_or(SdkError::Protocol(ProtocolError::InvalidNonce))?;
             match self.nonce.as_deref() {
                 Some(nonce) if nonce == expected.expose_secret() => {}
-                Some(_) => return Err(SdkError::Protocol(ProtocolError::InvalidNonce)),
-                None if require_nonce => {
-                    return Err(SdkError::Protocol(ProtocolError::InvalidNonce));
-                }
-                None => {}
+                _ => return Err(SdkError::Protocol(ProtocolError::InvalidNonce)),
             }
+        } else if let Some(expected) = expected_nonce
+            && !expected.is_empty()
+            && let Some(nonce) = self.nonce.as_deref()
+            && nonce != expected.expose_secret()
+        {
+            return Err(SdkError::Protocol(ProtocolError::InvalidNonce));
         }
         Ok(())
     }
@@ -176,6 +215,20 @@ mod tests {
             claims.validate_claims("https://id.example.test", "other", None, true, 1000),
             Err(SdkError::Protocol(ProtocolError::InvalidToken))
         ));
+        assert!(matches!(
+            claims.validate_claims("https://id.example.test", "app", None, true, 1000),
+            Err(SdkError::Protocol(ProtocolError::InvalidNonce))
+        ));
+        assert!(matches!(
+            claims.validate_claims(
+                "https://id.example.test",
+                "app",
+                Some(&SecretString::new("")),
+                true,
+                1000
+            ),
+            Err(SdkError::Protocol(ProtocolError::InvalidNonce))
+        ));
         assert!(
             claims
                 .validate_claims("https://other.test", "app", None, true, 1000)
@@ -211,6 +264,58 @@ mod tests {
             ),
             Err(SdkError::Protocol(ProtocolError::InvalidNonce))
         ));
+    }
+
+    #[test]
+    fn rejects_empty_subject_and_invalid_azp() {
+        let mut empty_subject = claims();
+        empty_subject.subject = "  ".to_owned();
+        assert!(
+            empty_subject
+                .validate_claims(
+                    "https://id.example.test",
+                    "app",
+                    Some(&SecretString::new("nonce-1")),
+                    true,
+                    1000
+                )
+                .is_err()
+        );
+        let mut multi = claims();
+        multi.audience = vec!["app".to_owned(), "other".to_owned()];
+        assert!(
+            multi
+                .validate_claims(
+                    "https://id.example.test",
+                    "app",
+                    Some(&SecretString::new("nonce-1")),
+                    true,
+                    1000
+                )
+                .is_err()
+        );
+        multi.azp = Some("other".to_owned());
+        assert!(
+            multi
+                .validate_claims(
+                    "https://id.example.test",
+                    "app",
+                    Some(&SecretString::new("nonce-1")),
+                    true,
+                    1000
+                )
+                .is_err()
+        );
+        multi.azp = Some("app".to_owned());
+        multi
+            .validate_claims(
+                "https://id.example.test",
+                "app",
+                Some(&SecretString::new("nonce-1")),
+                true,
+                1000,
+            )
+            .expect("multiple aud with matching azp");
     }
 
     #[test]

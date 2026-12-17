@@ -130,7 +130,7 @@ pub struct Assurance {
 }
 
 /// Optional profile claims used for account display.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Profile {
     /// Display name.
     pub name: Option<String>,
@@ -142,6 +142,19 @@ pub struct Profile {
     pub picture: Option<String>,
     /// Locale.
     pub locale: Option<String>,
+}
+
+impl fmt::Debug for Profile {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("Profile")
+            .field("name_present", &self.name.is_some())
+            .field("email", &"<redacted>")
+            .field("email_verified", &self.email_verified)
+            .field("picture_present", &self.picture.is_some())
+            .field("locale", &self.locale)
+            .finish()
+    }
 }
 
 /// Authenticated principal derived from a validated session/token.

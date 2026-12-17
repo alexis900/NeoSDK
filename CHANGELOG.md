@@ -5,11 +5,57 @@ Todos los cambios relevantes de NeoSDK se documentan aquí. El formato sigue
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-17
+
+Auditoría de seguridad y corrección completa de hallazgos, incluidos los menores.
+
+### Added
+
+- Single-flight real por refresh token en `OidcClient::refresh_with_claims` (una sola petición
+  concurrente al token endpoint y resultado compartido).
+- `NeoIdConfig::with_offline_access(bool)` para no solicitar `offline_access` por defecto en
+  clientes públicos/nativos; validación de permisos `<app>.*`.
+- `HttpRequest::raw_status` y `HttpResponse::error_for_status` para inspeccionar cabeceras de
+  respuestas no exitosas antes de mapearlas; `NeoServer` valida la versión de API también en
+  errores.
+- Tests negativos y fixtures adicionales: `nonce` ausente, `sub` vacío, `aud` múltiple/`azp`,
+  `nbf` futuro, `jku`, redirects con comodín/esquemas activos, `304`, `Retry-After` HTTP-date y
+  excesivo, timeout total, TLS inválido sin reintento, `problem+json` incoherente, cabeceras,
+  cookies duplicadas, refresh concurrente, cursor inválido, traversal percent-encoded, bearer
+  malformado y versión errónea en errores.
+- Workflow de release para tags `vX.Y.Z` y comprobaciones de features mínimas/documentación con
+  todas las features en CI; acciones fijadas por SHA y `persist-credentials: false`.
+
 ### Changed
 
 - F2 cerrado con NeoDNS como segundo consumidor: `neodns-auth` migrado a `neosdk::neoid` +
-  `neosdk::session` `0.3.0` (sin `openidconnect` ni AES-GCM propio, manteniendo su API pública).
-  Documentados el presupuesto de dependencias y las diferencias de almacenamiento/cookies.
+  `neosdk::session` (sin `openidconnect` ni AES-GCM propio, manteniendo su API pública).
+- `neosdk-http`: timeout global real sobre todos los intentos y esperas, `.no_proxy()` por defecto,
+  CA PEM validada al construir, fallos TLS clasificados como `Tls` y no reintentados, `304`
+  devuelto como respuesta, `problem+json` insensible a mayúsculas/parámetros con estado HTTP real,
+  `Retry-After` con fecha HTTP y techo de 60 s (sin reintentar si el servidor pide más), jitter
+  acotado, cabeceras y bearer validados, y dependencias no usadas eliminadas.
+- `neosdk-core`: esquemas nativos peligrosos y comodines rechazados en redirects; `parse_issuer`
+  conserva rutas; `SecretString`/`constant_time_eq` en tiempo constante; zeroización de clave
+  derivada y plaintext; `ProblemDetails` con valores por defecto RFC y `Debug` redactado;
+  `Profile`/`IdTokenClaims` con `Debug` sin PII.
+- `neosdk-oidc`: `nonce` obligatorio en autorización aunque el host pase `None`; `redirect_uri`
+  exacto en canje; JWKS con refresco único por ventana, sin carreras, rechazo de `kid` duplicado,
+  RSA <2048 bits y `key_ops` incompatible; validación de `nbf`, `azp`, `sub`, cabeceras JWT y
+  tamaño del ID token; errores del proveedor saneados sin `ProblemDetails` ni `error_description`;
+  taxonomía de refresh coherente (`TokenRejected`/`Transport`).
+- `neosdk-neoid`: assurance solo desde el ID token validado, `aal`/`auth_time`/slug validados y
+  pareja `org`/`org_id` coherente; UserInfo no eleva assurance.
+- `neosdk-session`: CSRF comparado en tiempo constante, cookies estrictamente RFC 6265,
+  `cookie_value` fail-closed ante duplicados/comillas y `Origin: null` rechazado.
+- `neosdk-neoserver`: versión de API comprobada en errores, cabeceras reservadas ampliadas,
+  bearer y rutas con traversal percent-encoded rechazados, `next_cursor` validado, límites del
+  servidor aplicados y capabilities sin duplicados/controles.
+- Ejemplos sin impresión de secretos, loopback explícito por entorno y límite/versión correctos;
+  `xtask check-arch` inspecciona todas las tablas de dependencias; conformance rechaza directorios
+  de fixtures inválidos.
+- Documentación alineada con la API real (sin reloj inyectable ni `expires_at`/`SecretCipher`;
+  single-flight y JWKS implementados; tag de consumidores `v0.3.1`).
 
 ## [0.3.0] - 2026-12-17
 

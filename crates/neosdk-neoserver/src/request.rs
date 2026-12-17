@@ -10,14 +10,25 @@ use serde_json::Value;
 use crate::client::NeoServerClient;
 use crate::config::API_VERSION_HEADER;
 
-const RESERVED_HEADERS: [&str; 7] = [
+const RESERVED_HEADERS: [&str; 18] = [
     "authorization",
+    "proxy-authorization",
     "x-neoserver-api-version",
     "if-match",
     "if-none-match",
     "idempotency-key",
     "x-request-id",
     "accept",
+    "host",
+    "cookie",
+    "set-cookie",
+    "content-type",
+    "content-length",
+    "transfer-encoding",
+    "connection",
+    "proxy-connection",
+    "user-agent",
+    "upgrade",
 ];
 
 /// Fluent request bound to a [`NeoServerClient`].
@@ -199,18 +210,19 @@ impl<'a> NeoServerRequest<'a> {
         if let Some(token) = self.client.bearer_token()? {
             request = request.bearer(&token);
         }
-        let response = request
+        let raw = request
             .idempotent(self.idempotent)
+            .raw_status(true)
             .send()
-            .await
-            .map_err(map_error)?;
-        if let Some(version) = response.header(API_VERSION_HEADER)
+            .await?;
+        if let Some(version) = raw.header(API_VERSION_HEADER)
             && version != config.api_version
         {
             return Err(SdkError::Unsupported {
                 capability: "api_version",
             });
         }
+        let response = raw.error_for_status().map_err(map_error)?;
         Ok(NeoServerResponse { inner: response })
     }
 }
