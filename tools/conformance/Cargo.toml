@@ -13,6 +13,7 @@ jsonwebtoken.workspace = true
 neosdk-core.workspace = true
 neosdk-http.workspace = true
 neosdk-neoid.workspace = true
+neosdk-neoserver.workspace = true
 neosdk-oidc.workspace = true
 serde_json.workspace = true
 tokio.workspace = true

@@ -1,0 +1,116 @@
+{
+  "config_cases": [
+    {
+      "name": "https_ok",
+      "base_url": "https://server.example.test/api",
+      "allow_loopback_http": false,
+      "api_version": "v1",
+      "max_page_size": 100,
+      "expected": "ok"
+    },
+    {
+      "name": "http_remote_rejected",
+      "base_url": "http://server.example.test/api",
+      "allow_loopback_http": false,
+      "api_version": "v1",
+      "max_page_size": 100,
+      "expected": "configuration"
+    },
+    {
+      "name": "loopback_http_allowed",
+      "base_url": "http://127.0.0.1:8080/api",
+      "allow_loopback_http": true,
+      "api_version": "v1",
+      "max_page_size": 100,
+      "expected": "ok"
+    },
+    {
+      "name": "unsupported_api_version",
+      "base_url": "https://server.example.test/api",
+      "allow_loopback_http": false,
+      "api_version": "v2",
+      "max_page_size": 100,
+      "expected": "configuration"
+    },
+    {
+      "name": "zero_page_size",
+      "base_url": "https://server.example.test/api",
+      "allow_loopback_http": false,
+      "api_version": "v1",
+      "max_page_size": 0,
+      "expected": "configuration"
+    }
+  ],
+  "capabilities_cases": [
+    {
+      "name": "v1_catalog_v2",
+      "document": {
+        "api_version": "v1",
+        "supported_versions": ["v1"],
+        "capabilities": [
+          {"name": "catalog", "version": 2},
+          {"name": "search", "version": 1}
+        ],
+        "limits": {"default_page_size": 25, "max_page_size": 100},
+        "future_field": "accepted"
+      },
+      "expected_version": "v1",
+      "expected_error": null,
+      "checks": [
+        {"name": "catalog", "version": 2, "expected": true},
+        {"name": "catalog", "version": 3, "expected": false},
+        {"name": "search", "version": 1, "expected": true},
+        {"name": "missing", "version": 1, "expected": false}
+      ]
+    },
+    {
+      "name": "unsupported_server_version",
+      "document": {
+        "api_version": "v2",
+        "supported_versions": ["v2"],
+        "capabilities": [],
+        "limits": {}
+      },
+      "expected_version": "v1",
+      "expected_error": "unsupported",
+      "checks": []
+    },
+    {
+      "name": "malformed_capability_version",
+      "document": {
+        "api_version": "v1",
+        "capabilities": [{"name": "catalog", "version": 0}]
+      },
+      "expected_version": "v1",
+      "expected_error": "protocol",
+      "checks": []
+    },
+    {
+      "name": "malformed_limits",
+      "document": {
+        "api_version": "v1",
+        "capabilities": [],
+        "limits": {"default_page_size": 100, "max_page_size": 10}
+      },
+      "expected_version": "v1",
+      "expected_error": "protocol",
+      "checks": []
+    }
+  ],
+  "pagination_cases": [
+    {"name": "valid_default", "limit": null, "max_page_size": 100, "expected": "ok"},
+    {"name": "valid_limit", "limit": 100, "max_page_size": 100, "expected": "ok"},
+    {"name": "zero_limit", "limit": 0, "max_page_size": 100, "expected": "error"},
+    {"name": "oversized_limit", "limit": 101, "max_page_size": 100, "expected": "error"}
+  ],
+  "retry_cases": [
+    {"method": "POST", "attempt": 0, "status": 503, "transport_retryable": false, "idempotent": false, "expected": false},
+    {"method": "POST", "attempt": 0, "status": 503, "transport_retryable": false, "idempotent": true, "expected": true},
+    {"method": "PUT", "attempt": 1, "status": 429, "transport_retryable": false, "idempotent": true, "expected": true},
+    {"method": "DELETE", "attempt": 0, "status": 503, "transport_retryable": false, "idempotent": false, "expected": false}
+  ],
+  "m2m_case": {
+    "capability": "client_credentials",
+    "expected_error": "unsupported"
+  }
+}

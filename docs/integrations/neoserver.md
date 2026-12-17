@@ -1,10 +1,11 @@
 # Integración con NeoServer
 
 NeoServer es la infraestructura central de servicios, sincronización y comunicación del
-ecosistema. En la revisión local de 2026-12-16 no hay un repositorio fuente de NeoServer; por
-tanto este documento define el **contrato de consumo** y los límites del SDK, no una
-especificación inventada del servidor. Los endpoints, recursos y protocolos concretos se fijarán
-en el ADR/contrato de NeoServer cuando esté disponible.
+ecosistema. En F3 (`0.3.0`) NeoSDK implementa un **cliente de transporte opcional** para su API
+versionada; todavía no hay un servicio NeoServer desplegado que fije recursos de negocio. El
+contrato de transporte v1 está congelado en
+[ADR-0009](../adr/0009-neoserver-client-contract-v1.md) y los recursos concretos se añadirán como
+rutas consumidas por cada aplicación sin inventar dominio dentro del SDK.
 
 ## Principios
 
@@ -13,8 +14,8 @@ en el ADR/contrato de NeoServer cuando esté disponible.
    SDK.
 2. **No es un gateway.** El SDK es un cliente; no proxya tráfico de otras apps ni se interpone en
    el camino de autenticación de NeoID.
-3. **Contrato versionado.** El cliente habla una versión mayor de API explícita y tolera campos
-   nuevos; las capacidades se anuncian y las no soportadas devuelven `Unsupported`.
+3. **Contrato versionado.** El cliente habla una versión mayor de API explícita (`v1`) y tolera
+   campos nuevos; las capacidades se anuncian y las no soportadas devuelven `Unsupported`.
 4. **La aplicación manda en datos.** Sync, caché offline, cola de cambios y conflictos son
    responsabilidad del dominio de cada producto; el SDK solo aporta transporte, errores y
    primitivas de compatibilidad.
@@ -26,7 +27,7 @@ en el ADR/contrato de NeoServer cuando esté disponible.
 ```mermaid
 flowchart LR
   APP[Aplicación / dominio]
-  SDK[Neosdk-neoserver]
+  SDK[neosdk-neoserver]
   HTTP[neosdk-http]
   NS[NeoServer API]
   ID[NeoID]
@@ -42,48 +43,85 @@ flowchart LR
 El cliente se construye con configuración explícita y no lee variables globales:
 
 ```rust
-NeoServerConfig {
-    base_url: "https://server.home.arpa/api",
-    api_version: "v1",
-    timeout: 10s,
-    connect_timeout: 3s,
-    retry: RetryPolicy::default(),
-    auth: AuthSource::None | AuthSource::Bearer(provider),
+use std::sync::Arc;
+use neosdk::http::HttpClientConfig;
+use neosdk::neoserver::{NeoServerConfig, RetryPolicy};
+
+let config = NeoServerConfig::new("https://server.home.arpa/api")
+    .with_api_version("v1")
+    .with_http(HttpClientConfig {
+        timeout: std::time::Duration::from_secs(10),
+        connect_timeout: std::time::Duration::from_secs(3),
+        user_agent_product: "neohub/0.3.0".to_owned(),
+        retry: RetryPolicy::default(),
+        ..HttpClientConfig::default()
+    })
+    .with_bearer(Arc::new(host_token_source));
+```
+
+`AuthSource` es el tipo de `config.auth`; el ejemplo compilable está en
+`examples/neoserver-client/src/main.rs`.
+
+- `base_url` debe ser HTTPS absoluto; HTTP loopback solo con `http.allow_loopback_http = true`
+  (desarrollo explícito).
+- La CA interna del homelab se añade como raíz PEM explícita; nunca se desactiva TLS.
+- `User-Agent` incluye nombre/versión de la aplicación (`user_agent_product`) y versión de NeoSDK.
+- Cabeceras de correlación (`X-Request-Id`, `traceparent` u otras permitidas por el host) se
+  propagan; las cabeceras reservadas del contrato no pueden sobrescribirse.
+
+## Contrato v1 congelado
+
+- **Versión:** cabecera `X-NeoServer-Api-Version: v1` en cada petición. El servidor puede ecoarla
+  en la respuesta; si responde otra versión o `GET /capabilities` no anuncia `v1`, el cliente
+  devuelve `SdkError::Unsupported { capability: "api_version" }`.
+- **Capacidades:** `GET /capabilities` devuelve:
+
+```json
+{
+  "api_version": "v1",
+  "supported_versions": ["v1"],
+  "capabilities": [
+    { "name": "catalog", "version": 2 }
+  ],
+  "limits": { "default_page_size": 25, "max_page_size": 100 }
 }
 ```
 
-- `base_url` debe ser HTTPS absoluto; HTTP loopback solo en desarrollo explícito.
-- La CA interna del homelab se añade como raíz PEM explícita; nunca se desactiva TLS.
-- `User-Agent` incluye nombre/versión de la aplicación y versión de NeoSDK.
-- Cabeceras de correlación (`X-Request-Id`, `traceparent` si el host lo aporta) se propagan.
-
-## Cliente API: reglas previstas
-
-| Aspecto | Regla del SDK |
-|---|---|
-| Serialización | JSON con `serde`/equivalentes; rechazo de tamaños por encima del límite (por defecto 2 MiB, configurable por llamada) |
-| Errores | `application/problem+json` (RFC 9457) mapeado a `SdkError::Api(ProblemDetails)` con `type`, `title`, `status`, `detail`, `instance`; nunca se registra el cuerpo entero si puede contener PII |
-| Paginación | Cursor opaco del servidor; el cliente no interpreta su contenido, solo `next_cursor` y límite máximo acordado |
-| Concurrencia | `ETag`/`If-Match` helpers; conflicto 409/412 se devuelve al dominio sin resolver automáticamente |
-| Reintentos | Solo `GET`/`HEAD` y operaciones idempotentes o con `Idempotency-Key`; backoff exponencial con jitter y techo; respeta `Retry-After` en 429/503; máximo configurable (por defecto 2) |
-| Timeouts | Global y de conexión; una llamada cancelada no deja tareas colgadas |
-| Circuit breaker | No en el núcleo inicial; el host puede envolver el cliente. Se evalúa si hay métricas reales |
-| Autenticación | `AuthSource::None` o bearer token delegado de NeoID mediante trait/closure del host; no almacena tokens |
-| Compatibilidad | Header de versión de contrato; aceptación de campos JSON desconocidos; deprecaciones anunciadas por cabecera/`problem+json` y CHANGELOG de NeoServer |
+  `supported_versions` y `limits` son opcionales; los campos desconocidos se aceptan. El cliente
+  valida el documento (`ServerCapabilities::validate`), cachea la última copia y expone
+  `capabilities()`, `supports(name, min_version)` y `require_capability(name, min_version)`.
+- **Página por cursor:** `{ "items": [...], "next_cursor": "opaque" | null }`. El cliente no
+  interpreta el cursor; `PageRequest { cursor, limit }` valida el límite contra
+  `NeoServerConfig.max_page_size` y expone `CursorPage::has_next()`.
+- **Concurrencia:** `NeoServerResponse::etag()` devuelve el `ETag`; `NeoServerRequest::if_match` y
+  `if_none_match` envían las cabeceras. 409/412 se devuelven como `SdkError::Api` para que el
+  dominio decida sin resolución automática.
+- **Idempotencia y reintentos:** solo `GET`/`HEAD` se reintentan por defecto. Una mutación se
+  reintenta únicamente si el llamante la marca con `idempotent(true)` o aporta
+  `idempotency_key(...)` (que envía `Idempotency-Key`). Backoff exponencial con jitter y techo,
+  máximo 2 por defecto, respeta `Retry-After` en 429/503.
+- **Errores:** `application/problem+json` (RFC 9457) se mapea a `SdkError::Api(ProblemDetails)` con
+  `type`, `title`, `status`, `detail`, `instance` y extensiones. 401 se mapea a
+  `AuthenticationError::TokenRejected(401)`; 429 a `SdkError::RateLimited`.
+- **Límites:** 2 MiB por defecto, timeout global/conexión configurables, sin redirecciones y sin
+  TLS inseguro. Se rechazan rutas con esquema, `..`, query/fragmento o que salgan de `base_url`.
 
 La versión de API del SDK no equivale a la de NeoServer: el SDK declara qué versión de contrato
 soporta y la negociación falla cerrada si el servidor solo ofrece versiones no soportadas.
 
-## Capacidades y evolución
+## Autenticación y análisis máquina-a-máquina
 
-- `GET /capabilities` (o mecanismo que defina NeoServer) devuelve pares
-  `{ "name": "catalog", "version": 2 }` y límites efectivos.
-- El cliente expone `capabilities()` y `supports(Capability)`; si una operación requiere una
-  capacidad ausente, devuelve `SdkError::Unsupported` con el nombre y la versión mínima.
-- Los cambios aditivos son compatibles; retirar campos o cambiar su significado requiere nueva
-  versión mayor de API y periodo de solapamiento documentado.
-- El SDK no usa descubrimiento implícito no autenticado salvo el endpoint de capacidades; la URL
-  base es configuración explícita.
+- `AuthSource::None` para endpoints que lo permitan (por ejemplo `GET /capabilities`) o
+  `AuthSource::Bearer(Arc<BearerTokenSource>)` con un token delegado del host. El SDK consulta la
+  fuente en cada petición, no guarda el token y lo redacta en `Debug`/errores; si la fuente no
+  devuelve token se falla con `AuthenticationError::NotAuthenticated` antes de enviar la petición.
+- **NeoID 0.x no ofrece `client_credentials`, introspección ni device code** (ver
+  [ADR-0004](../adr/0004-neoid-integration.md) y el perfil `neosdk-neoid`). Por tanto no se simula
+  una credencial de servicio: `NeoServerClient::client_credentials()` y
+  `NeoIdClient::client_credentials()` devuelven `SdkError::Unsupported { capability: "client_credentials" }`.
+- Mientras esa carencia persista, NeoServer debe aceptar tokens de usuario delegados emitidos por
+  NeoID o una credencial estándar definida en un ADR futuro. No se aceptan secretos embebidos en
+  apps móviles/SPA ni HMAC ad hoc inventados por el SDK.
 
 ## Conectividad y recuperación de errores
 
@@ -92,8 +130,8 @@ Estados que el host puede derivar de los errores del SDK:
 | Situación | Error | Acción esperada del host |
 |---|---|---|
 | Sin red / DNS / timeout | `Transport` | Informar offline/degradado; no perder datos locales |
-| 401/403 | `Authentication`/`Authorization` | Renovar sesión o pedir permisos; no reintentar en bucle |
-| 404/409/412/422 | `Api(ProblemDetails)` | Decidir en dominio; no reintentar automáticamente |
+| 401 | `Authentication(TokenRejected(401))` | Renovar sesión o pedir permisos; no reintentar en bucle |
+| 403/404/409/412/422 | `Api(ProblemDetails)` | Decidir en dominio; no reintentar automáticamente |
 | 429/503 con `Retry-After` | `RateLimited`/`Api` | Esperar o programar reintento acotado |
 | 5xx transitorio en idempotente | `Api`/`Transport` | Reintento con backoff limitado |
 | Capacidad no soportada | `Unsupported` | Deshabilitar función o pedir actualización |
@@ -123,8 +161,8 @@ mismo protocolo y se documentan con ADR:
 4. límites de retención y `full_resync_required`;
 5. pruebas de partición/caos y presupuesto de almacenamiento.
 
-Hasta entonces, `neosdk-neoserver` puede ofrecer utilidades de transporte (paginación, ETag,
-lote idempotente) pero el almacén local y el algoritmo de sync viven en la aplicación.
+Hasta entonces, `neosdk-neoserver` ofrece utilidades de transporte (paginación, ETag, lote
+idempotente) pero el almacén local y el algoritmo de sync viven en la aplicación.
 
 ## Eventos
 
@@ -137,16 +175,29 @@ exista, deberá decidirse:
 - semántica at-least-once, idempotencia y deduplicación;
 - retención, replay y aislamiento por organización.
 
-## Pruebas previstas
+## Pruebas y conformidad
 
-- Servidor simulado con `problem+json`, versiones/capacidades, paginación por cursor, ETag y
-  `Retry-After`; tests de reintentos solo en idempotentes y de no reintento en mutaciones.
-- Tests de configuración: HTTP en producción rechazado, CA interna aceptada, TLS inválido
-  rechazado, timeout y tamaño máximo.
-- Contratos neutrales en `fixtures/http/` para futuros adaptadores TS/Kotlin.
+- Servidor simulado Axum en `crates/neosdk-neoserver/tests/` con `problem+json`, versiones y
+  capabilities, paginación por cursor, ETag/If-Match, `Retry-After`, timeout y límites de
+  respuesta; tests de reintentos solo en `GET`/`HEAD` o mutaciones con `Idempotency-Key` y de no
+  reintento en el resto.
+- Tests de configuración: HTTP remoto rechazado, loopback explícito aceptado, versión no soportada
+  rechazada, página máxima acotada, token ausente fail-closed y `client_credentials` `Unsupported`.
+- Fixtures neutrales en `fixtures/http/neoserver.json` y `fixtures/http/cases.json`, ejecutados
+  por `tools/conformance` para futuros adaptadores TS/Kotlin.
+- **Validación de dos consumidores (2026-12-17):** NeoHub H7 (`tools/neoserver-validation`,
+  `neohub-core::Secret`, feed de actividad con cursor, `If-Match` y `ack` idempotente) y NeoDNS
+  (`tools/neoserver-validation`, `neodns-core::Zone`, listado por cursor y `PATCH` con
+  `If-Match`/`Idempotency-Key`) compilan contra `neosdk` con `default-features = false` y feature
+  `neoserver`, y superan sus tests de contrato v1 contra un servidor Axum simulado. Ambos arneses
+  son workspaces independientes fijados al tag publicado `v0.3.0` de NeoSDK. Evidencia de
+  ejecución: `cargo test --manifest-path tools/neoserver-validation/Cargo.toml` en ambos
+  repositorios.
 
 ## Referencias
 
+- [ADR-0005](../adr/0005-neoserver-optional.md)
+- [ADR-0009](../adr/0009-neoserver-client-contract-v1.md)
 - [Revisión del ecosistema](ecosystem.md)
 - [Arquitectura](../architecture/overview.md)
 - [Contratos públicos](../architecture/public-api.md)

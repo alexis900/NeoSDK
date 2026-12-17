@@ -15,7 +15,9 @@ esta tabla requiere ADR y revisión de seguridad.
 | Redirecciones HTTP | Ninguna por defecto en flujos OIDC; explícitas y validadas si una API las necesita |
 | Timeouts | Conexión y global configurados con valores finitos y conservadores; por defecto ≤10 s |
 | Límite de respuesta | Máximo por llamada (por defecto 1 MiB para OIDC, 2 MiB para API; configurable con techo) |
-| Reintentos | Solo idempotentes, máximo 2 por defecto, backoff con jitter; nunca canje/refresh/login/mutaciones no idempotentes |
+| Reintentos | Solo idempotentes, máximo 2 por defecto, backoff con jitter; nunca canje/refresh/login/mutaciones no idempotentes sin `Idempotency-Key`/marca explícita |
+| NeoServer | HTTPS obligatorio (loopback explícito solo en desarrollo), versión de contrato fail-closed, capabilities validadas, 2 MiB por defecto, `Retry-After` respetado y sin reintentar mutaciones no idempotentes |
+| Auth NeoServer | Bearer delegado del host (`BearerTokenSource`) sin almacenar ni registrar el token; `client_credentials` devuelve `Unsupported` mientras NeoID no ofrezca credencial estándar |
 | Cabeceras sensibles | `Authorization`, `Cookie`, `Set-Cookie`, tokens y códigos nunca se registran |
 | Proxy | Respeto explícito y documentado; sin proxy de entorno inesperado en flujos sensibles |
 
@@ -80,6 +82,9 @@ esta tabla requiere ADR y revisión de seguridad.
   distintos, cookie de otra sesión.
 - Configuración: HTTP no loopback rechazado, HTTPS con CA válida, TLS inválido rechazado,
   redirect con fragmento/comodín rechazado, secreto público inesperado rechazado.
+- NeoServer: servidor simulado con `problem+json`, versión/capabilities incompatibles, cursor
+  opaco, ETag/If-Match, 429/`Retry-After`, timeout, reintentos solo en `GET`/`HEAD` o mutaciones
+  explícitamente idempotentes, token ausente fail-closed y `client_credentials` `Unsupported`.
 - Fugas: `Debug`/`Display` de secretos, errores de red/token y logs no contienen tokens, códigos,
   cookies ni cuerpos completos.
 - Conformidad: los mismos fixtures neutrales se ejecutan en Rust y futuros adaptadores.

@@ -115,8 +115,8 @@ let response = http
 let value: serde_json::Value = response.json()?;
 ```
 
-Reintentos acotados solo para `GET`/`HEAD`, límite de cuerpo, TLS estricto y errores
-`problem+json` tipados. El cliente de NeoServer que envolverá esta base llegará en F3.
+Reintentos acotados para `GET`/`HEAD` y mutaciones explícitamente idempotentes, límite de cuerpo,
+TLS estricto y errores `problem+json` tipados.
 
 ## 5. Sesión de aplicación con `neosdk-session`
 
@@ -136,11 +136,52 @@ let ok = verify_csrf(&stored_csrf_hash, cookie_token, header_token);
 NeoHub es el ejemplo real de uso: `crates/neohub-identity` conserva sus tablas y revalidación,
 pero delega cookies, CSRF y `TokenCipher` en NeoSDK.
 
-## 6. Fixtures de conformidad
+## 6. Cliente opcional de NeoServer
+
+```rust
+use std::sync::Arc;
+use neosdk::http::HttpClientConfig;
+use neosdk::neoserver::{
+    BearerTokenSource, CursorPage, NeoServerClient, NeoServerConfig, PageRequest,
+};
+
+struct HostToken(Option<neosdk::SecretString>);
+impl BearerTokenSource for HostToken {
+    fn token(&self) -> Option<neosdk::SecretString> { self.0.clone() }
+}
+
+let client = NeoServerClient::new(
+    NeoServerConfig::new("https://server.home.arpa/api")
+        .with_http(HttpClientConfig {
+            allow_loopback_http: false,
+            user_agent_product: "neohub/0.3.0".to_owned(),
+            ..HttpClientConfig::default()
+        })
+        .with_bearer(Arc::new(HostToken(Some(delegated_access_token)))),
+)?;
+let capabilities = client.capabilities().await?;
+if capabilities.supports_api_version("v1") {
+    let page: CursorPage<serde_json::Value> = client
+        .get_page("/items", &PageRequest::new().with_limit(25))
+        .await?;
+    // La aplicación decide qué hace con items/next_cursor; el SDK no implementa sync.
+}
+// NeoID 0.x aún no ofrece auth máquina-a-máquina:
+assert!(matches!(
+    NeoServerClient::client_credentials(),
+    Err(neosdk::SdkError::Unsupported { capability: "client_credentials" })
+));
+```
+
+El ejemplo compilable es `examples/neoserver-client`. La feature `neoserver` es opt-in y no
+afecta a `neoid`/`session`/`http`.
+
+## 7. Fixtures de conformidad
 
 ```bash
 cargo run -q -p neosdk-conformance -- fixtures
 ```
 
-Ejecuta los vectores neutrales de `fixtures/oidc`, `fixtures/neoid` y `fixtures/http` contra la
-implementación Rust. Los futuros adaptadores TypeScript/Kotlin deben ejecutar los mismos ficheros.
+Ejecuta los vectores neutrales de `fixtures/oidc`, `fixtures/neoid` y `fixtures/http` (incluido
+`fixtures/http/neoserver.json`) contra la implementación Rust. Los futuros adaptadores
+TypeScript/Kotlin deben ejecutar los mismos ficheros.

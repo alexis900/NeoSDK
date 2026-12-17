@@ -2,6 +2,7 @@
 
 mod http_cases;
 mod neoid_cases;
+mod neoserver_cases;
 mod oidc_cases;
 
 use std::path::{Path, PathBuf};
@@ -38,6 +39,11 @@ fn main() -> Result<()> {
     run(
         "fixtures/http/cases.json",
         http_cases::run_cases(&fixtures),
+        &mut failures,
+    );
+    run(
+        "fixtures/http/neoserver.json",
+        neoserver_cases::run_cases(&fixtures),
         &mut failures,
     );
 

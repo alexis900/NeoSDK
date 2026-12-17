@@ -10,12 +10,14 @@ publish.workspace = true
 default = ["neoid"]
 http = ["dep:neosdk-http"]
 neoid = ["dep:neosdk-neoid", "dep:neosdk-oidc", "dep:neosdk-http"]
+neoserver = ["dep:neosdk-neoserver", "http"]
 session = ["dep:neosdk-session"]
 
 [dependencies]
 neosdk-core.workspace = true
 neosdk-http = { workspace = true, optional = true }
 neosdk-neoid = { workspace = true, optional = true }
+neosdk-neoserver = { workspace = true, optional = true }
 neosdk-oidc = { workspace = true, optional = true }
 neosdk-session = { workspace = true, optional = true }
 

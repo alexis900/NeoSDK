@@ -1,8 +1,8 @@
 # Desarrollo, pruebas, versionado y CI/CD
 
-> Este documento describe la estrategia de desarrollo. F1 y la parte de F2 (`session` + piloto
-> NeoHub) están implementados con CI ejecutable; `neoserver` llegará en F3 y el segundo consumidor
-> de F2 está pendiente de spike.
+> Este documento describe la estrategia de desarrollo. F1, la parte de F2 (`session` + piloto
+> NeoHub) y el cliente `neoserver` de F3 están implementados con CI ejecutable; el segundo
+> consumidor de F2 y la validación de F3 por dos consumidores están pendientes de spike.
 
 ## Toolchain y requisitos
 

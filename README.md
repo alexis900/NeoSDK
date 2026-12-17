@@ -4,10 +4,11 @@
   <img src="docs/assets/logo-wide.svg" alt="NeoSDK" width="640">
 </p>
 
-**Estado:** F2 parcial (`0.2.0`): workspace Rust con `core`, `http`, `oidc`, `neoid`, `session` y
-fachada `neosdk`; fixtures de conformidad, ejemplos y CI. **NeoHub** es el piloto migrado a
-`neosdk::neoid` + `neosdk::session`. `neoserver` llega en F3 y el segundo consumidor queda como
-siguiente validación de F2. No hay paquetes publicados todavía.
+**Estado:** F3 completado (`0.3.0`): workspace Rust con `core`, `http`, `oidc`, `neoid`, `session`,
+`neoserver` y fachada `neosdk`; fixtures de conformidad, ejemplos y CI. **NeoHub** es el piloto
+migrado a `neosdk::neoid` + `neosdk::session`; el cliente opcional de NeoServer está validado por
+dos consumidores potenciales (NeoHub H7 y NeoDNS). El spike del segundo consumidor de F2 sigue
+pendiente. No hay paquetes publicados todavía.
 
 NeoSDK es la base tecnológica compartida del ecosistema Neo para **integrar** aplicaciones y
 servicios entre sí y con NeoID/NeoServer. Es una biblioteca de build-time, no un servicio, no un
@@ -106,24 +107,26 @@ NeoID si el despliegue lo configura.
 ```text
 NeoSDK/
 ├── README.md / CHANGELOG.md / CONTRIBUTING.md / SECURITY.md / AGENTS.md / LICENSE
-├── Cargo.toml                 # workspace Rust (0.2.0, edition 2024)
+├── Cargo.toml                 # workspace Rust (0.3.0, edition 2024)
 ├── crates/
 │   ├── neosdk-core/           # errores, config, secretos, cripto, tipos
 │   ├── neosdk-http/           # cliente HTTP seguro, reintentos, problem+json
 │   ├── neosdk-oidc/           # RP OIDC/OAuth 2.0 genérico
 │   ├── neosdk-neoid/          # perfil NeoID, scopes, claims, permisos
 │   ├── neosdk-session/        # tokens opacos, cookies, CSRF y Origin
-│   └── neosdk/                # fachada y features (`neoid`, `session`, `http`)
+│   ├── neosdk-neoserver/      # cliente opcional de NeoServer
+│   └── neosdk/                # fachada y features (`neoid`, `session`, `neoserver`, `http`)
 ├── fixtures/                  # vectores neutrales: oidc, neoid, http y clave de prueba
 ├── tools/conformance/         # ejecutor de fixtures y OP simulado
-├── examples/                  # backend confidencial y flujo nativo público
+├── examples/                  # backend confidencial, flujo nativo y cliente NeoServer
 ├── xtask/                     # check-arch y check-lines
 ├── docs/                      # propósito, arquitectura, integraciones, seguridad, ADRs
 └── .github/workflows/ci.yml
 ```
 
-`neosdk-neoserver` se añadirá en F3 según el roadmap. Ningún fichero `.rs` puede superar 600
-líneas (`cargo xtask check-lines`).
+`neosdk-neoserver` es opt-in y no lo importa ningún otro módulo salvo la fachada cuando se activa
+la feature `neoserver`. Ningún fichero `.rs` puede superar 600 líneas
+(`cargo xtask check-lines`).
 
 ## Verificación local
 

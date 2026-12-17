@@ -32,6 +32,7 @@ pub struct HttpRequest<'a> {
     pub(crate) max_response_bytes: Option<usize>,
     pub(crate) timeout: Option<Duration>,
     pub(crate) retry: Option<RetryPolicy>,
+    pub(crate) idempotent: bool,
 }
 
 impl<'a> HttpRequest<'a> {
@@ -46,6 +47,7 @@ impl<'a> HttpRequest<'a> {
             max_response_bytes: None,
             timeout: None,
             retry: None,
+            idempotent: false,
         }
     }
 
@@ -118,6 +120,15 @@ impl<'a> HttpRequest<'a> {
     #[must_use]
     pub fn retry(mut self, policy: RetryPolicy) -> Self {
         self.retry = Some(policy);
+        self
+    }
+
+    /// Marks the request as explicitly idempotent, allowing bounded retries
+    /// even when the HTTP method is not GET/HEAD (for example POST with an
+    /// `Idempotency-Key`). The caller is responsible for the semantics.
+    #[must_use]
+    pub fn idempotent(mut self, idempotent: bool) -> Self {
+        self.idempotent = idempotent;
         self
     }
 
