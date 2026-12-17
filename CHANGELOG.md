@@ -5,6 +5,41 @@ Todos los cambios relevantes de NeoSDK se documentan aquí. El formato sigue
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-17
+
+F3 — cliente NeoServer opcional validado por dos consumidores (NeoHub H7 y NeoDNS).
+
+### Added
+
+- Crate `neosdk-neoserver`: `NeoServerConfig`/`NeoServerClient` con URL base validada, versión de
+  contrato (`X-NeoServer-Api-Version`), `ServerCapabilities::validate`, `supports`/cache de
+  capacidades, `require_capability`, `AuthSource`/`BearerTokenSource` para token delegado del host
+  y `client_credentials()` que falla explícitamente con `Unsupported`.
+- Cliente de peticiones `NeoServerRequest`: consultas, cabeceras permitidas, correlación
+  `X-Request-Id`, `If-Match`/`If-None-Match`, `Idempotency-Key`/marca explícita de idempotencia,
+  cuerpo JSON, timeout/límite/retry por llamada y `NeoServerResponse` con `etag()`/`request_id()`.
+- Paginación por cursor con `PageRequest` (límite acotado y cursor opaco) y `CursorPage<T>` con
+  `next_cursor`/`has_next()`.
+- `fixtures/http/neoserver.json`, extensión de `fixtures/http/cases.json` con reintentos
+  idempotentes, comprobaciones en `neosdk-conformance` y ejemplo `example-neoserver-client`.
+- Tests de integración contra servidor simulado: capacidades/versión, auth bearer y fail-closed,
+  paginación, ETag/If-Match, `problem+json`, 401, 412, 429/`Retry-After`, timeout, reintentos solo
+  en idempotentes y validación de entradas.
+- Validación de dos consumidores potenciales contra el contrato v1: arneses
+  `tools/neoserver-validation` en NeoHub (H7, `Secret` de `neohub-core`, feed de actividad con
+  cursor/ack idempotente) y NeoDNS (`Zone` de `neodns-core`, listado/patch con ETag), ambos en
+  verde contra servidores Axum simulados.
+
+### Changed
+
+- `neosdk-http`: `HttpRequest::idempotent(bool)` y `RetryPolicy::should_retry_with(..., idempotent)`
+  permiten reintentos acotados en mutaciones marcadas explícitamente idempotentes o con
+  `Idempotency-Key`; el comportamiento por defecto de `should_retry` no cambia.
+- Fachada `neosdk`: feature opt-in `neoserver` (incluye `http`) y reexportación del módulo; el
+  resto de features no dependen de NeoServer.
+- Allowlist de módulos, documentación de arquitectura, integración NeoServer, API pública,
+  controles de seguridad, ejemplos y ADR-0009 actualizados. Versión del workspace a `0.3.0`.
+
 ## [0.2.0] - 2026-12-17
 
 F2 parcial — primitivas de sesión y piloto NeoHub.

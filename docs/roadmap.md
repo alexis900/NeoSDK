@@ -75,7 +75,14 @@ completa de F2.
 compila una integración de prueba sin modificar la API pública de forma incompatible; no queda
 duplicada criptografía no trivial en el piloto; presupuesto de dependencias y tamaño documentado.
 
-## F3 — Cliente NeoServer (0.3.0)
+## F3 — Cliente NeoServer (0.3.0, completado 2026-12-17)
+
+**Estado:** `neosdk-neoserver` implementado con contrato de transporte v1 congelado en
+[ADR-0009](adr/0009-neoserver-client-contract-v1.md), fixtures/conformance, ejemplo, tests contra
+servidor simulado y validación por dos consumidores potenciales: NeoHub H7
+(`tools/neoserver-validation`, feed de actividad con cursor/ETag/ack idempotente) y NeoDNS
+(`tools/neoserver-validation`, `neodns_core::Zone` con paginación y patch ETag), ambos compilando
+contra la feature mínima `neoserver` y en verde.
 
 **Objetivo:** cliente opcional para la API de NeoServer cuando exista su contrato.
 

@@ -194,7 +194,21 @@ impl RetryPolicy {
         status: Option<u16>,
         transport_retryable: bool,
     ) -> bool {
-        if attempt >= self.max_retries || !method.is_safe_to_retry() {
+        self.should_retry_with(method, attempt, status, transport_retryable, false)
+    }
+
+    /// Decides whether to retry an attempt, optionally allowing an explicitly
+    /// idempotent mutation (for example POST with `Idempotency-Key`).
+    #[must_use]
+    pub fn should_retry_with(
+        &self,
+        method: HttpMethod,
+        attempt: u32,
+        status: Option<u16>,
+        transport_retryable: bool,
+        explicitly_idempotent: bool,
+    ) -> bool {
+        if attempt >= self.max_retries || (!method.is_safe_to_retry() && !explicitly_idempotent) {
             return false;
         }
         if let Some(status) = status {

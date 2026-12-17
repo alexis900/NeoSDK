@@ -95,10 +95,56 @@
     }
   ],
   "retry_cases": [
-    {"method": "GET", "attempt": 0, "status": 503, "transport_retryable": false, "expected": true},
-    {"method": "POST", "attempt": 0, "status": 503, "transport_retryable": true, "expected": false},
-    {"method": "GET", "attempt": 2, "status": 503, "transport_retryable": false, "expected": false},
-    {"method": "GET", "attempt": 0, "status": 400, "transport_retryable": false, "expected": false},
-    {"method": "HEAD", "attempt": 1, "status": null, "transport_retryable": true, "expected": true}
+    {
+      "method": "GET",
+      "attempt": 0,
+      "status": 503,
+      "transport_retryable": false,
+      "expected": true
+    },
+    {
+      "method": "POST",
+      "attempt": 0,
+      "status": 503,
+      "transport_retryable": true,
+      "expected": false
+    },
+    {
+      "method": "GET",
+      "attempt": 2,
+      "status": 503,
+      "transport_retryable": false,
+      "expected": false
+    },
+    {
+      "method": "GET",
+      "attempt": 0,
+      "status": 400,
+      "transport_retryable": false,
+      "expected": false
+    },
+    {
+      "method": "HEAD",
+      "attempt": 1,
+      "status": null,
+      "transport_retryable": true,
+      "expected": true
+    },
+    {
+      "method": "POST",
+      "attempt": 0,
+      "status": 503,
+      "transport_retryable": false,
+      "idempotent": true,
+      "expected": true
+    },
+    {
+      "method": "PUT",
+      "attempt": 1,
+      "status": 429,
+      "transport_retryable": false,
+      "idempotent": false,
+      "expected": false
+    }
   ]
 }

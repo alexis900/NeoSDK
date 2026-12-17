@@ -21,9 +21,9 @@ neosdk (fachada)
 - La fachada `neosdk` no añade lógica: reexporta y organiza features.
 
 La lista se verifica con `cargo xtask check-arch` contra `docs/architecture/modules.toml`.
-`neosdk-core`, `http`, `oidc`, `neoid`, `session` y la fachada están implementados (F1/F2);
-`neosdk-neoserver` (F3) se añadirá a la allowlist cuando se implemente y su posición prevista está
-en el diagrama anterior.
+`neosdk-core`, `http`, `oidc`, `neoid`, `session`, `neoserver` y la fachada están implementados
+(F1–F3) y la allowlist de `docs/architecture/modules.toml` los incluye; la posición de
+`neosdk-neoserver` es la del diagrama anterior.
 
 ## Responsabilidad de cada crate propuesto
 
@@ -108,9 +108,11 @@ en el diagrama anterior.
 - **No incluye**: esquema SQL, migraciones, pool de base de datos, store de sesión obligatorio,
   cookies de negocio, JWT propios de la app (NeoLists), HMAC de sesión de NeoStore.
 
-### `neosdk-neoserver`
+### `neosdk-neoserver` (implementado en F3, feature `neoserver`)
 
-- Cliente sobre `neosdk-http` para la API versionada de NeoServer.
+- Cliente sobre `neosdk-http` para la API versionada de NeoServer: `NeoServerConfig`,
+  `NeoServerClient`, `ServerCapabilities`, `PageRequest`/`CursorPage`, `NeoServerRequest` con
+  ETag/If-Match/Idempotency-Key y `AuthSource`/`BearerTokenSource`.
 - Configuración de `base_url`, timeout, reintentos, versión de contrato y bearer token opcional
   (trait/closure del host).
 - Detección de versión/capacidades del servidor; errores tipados por `problem+json`; paginación
@@ -124,7 +126,7 @@ en el diagrama anterior.
 - Reexporta los tipos públicos estables y aplica features:
   - `neoid` (por defecto): `neosdk-core` + `neosdk-http` + `neosdk-oidc` + `neosdk-neoid`.
   - `session` (opt-in): `neosdk-session` (usada por NeoHub en el piloto F2).
-  - `neoserver` (opt-in, F3): `neosdk-neoserver`.
+  - `neoserver` (opt-in, implementado en F3): `neosdk-neoserver` (incluye `http`).
   - `rustls`/CA interna ya en `neosdk-http`; no hay feature de TLS inseguro.
 - `default-features = false` permite usar solo `neoid` o solo `http` si el consumidor lo
   necesita; la documentación recomienda la combinación mínima.

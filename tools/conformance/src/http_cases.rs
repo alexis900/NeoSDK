@@ -99,8 +99,10 @@ fn run_retry_cases(root: &Value) -> Result<()> {
             .as_u64()
             .and_then(|value| u16::try_from(value).ok());
         let transport_retryable = case["transport_retryable"].as_bool().unwrap_or(false);
+        let idempotent = case["idempotent"].as_bool().unwrap_or(false);
         let expected = case["expected"].as_bool().context("expected bool")?;
-        let actual = policy.should_retry(method, attempt, status, transport_retryable);
+        let actual =
+            policy.should_retry_with(method, attempt, status, transport_retryable, idempotent);
         if actual != expected {
             bail!(
                 "{method:?} attempt {attempt} status {status:?}: expected {expected}, got {actual}"

@@ -273,15 +273,24 @@ dependencies = [
 
 [[package]]
 name = "example-confidential-backend"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "neosdk",
  "tokio",
 ]
 
 [[package]]
+name = "example-neoserver-client"
+version = "0.3.0"
+dependencies = [
+ "neosdk",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
 name = "example-public-native-backend"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "neosdk",
  "tokio",
@@ -728,18 +737,19 @@ dependencies = [
 
 [[package]]
 name = "neosdk"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "neosdk-core",
  "neosdk-http",
  "neosdk-neoid",
+ "neosdk-neoserver",
  "neosdk-oidc",
  "neosdk-session",
 ]
 
 [[package]]
 name = "neosdk-conformance"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "anyhow",
  "axum",
@@ -747,6 +757,7 @@ dependencies = [
  "neosdk-core",
  "neosdk-http",
  "neosdk-neoid",
+ "neosdk-neoserver",
  "neosdk-oidc",
  "serde_json",
  "tokio",
@@ -754,7 +765,7 @@ dependencies = [
 
 [[package]]
 name = "neosdk-core"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "aes-gcm",
  "base64 0.22.1",
@@ -772,7 +783,7 @@ dependencies = [
 
 [[package]]
 name = "neosdk-http"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "axum",
  "base64 0.22.1",
@@ -789,7 +800,7 @@ dependencies = [
 
 [[package]]
 name = "neosdk-neoid"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "axum",
  "base64 0.22.1",
@@ -802,8 +813,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "neosdk-neoserver"
+version = "0.3.0"
+dependencies = [
+ "axum",
+ "neosdk-core",
+ "neosdk-http",
+ "serde",
+ "serde_json",
+ "tokio",
+ "url",
+]
+
+[[package]]
 name = "neosdk-oidc"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "axum",
  "base64 0.22.1",
@@ -818,7 +842,7 @@ dependencies = [
 
 [[package]]
 name = "neosdk-session"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "neosdk-core",
 ]
@@ -1849,7 +1873,7 @@ checksum = "3ad82d2a33cdc9674dc7465672f271e096168fcdbe0f799d9e6db8c5892679dc"
 
 [[package]]
 name = "xtask"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "anyhow",
  "toml",

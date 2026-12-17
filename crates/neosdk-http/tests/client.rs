@@ -199,6 +199,19 @@ async fn retries_safe_requests_but_not_mutations() {
         .expect_err("post error");
     assert!(matches!(error, SdkError::Api(problem) if problem.status == 503));
     assert_eq!(state.post_hits.load(Ordering::SeqCst), 1);
+
+    // Only an explicit idempotency marker enables retries for mutations.
+    state.post_hits.store(0, Ordering::SeqCst);
+    let error = client
+        .request_url(HttpMethod::Post, &format!("{base}/retry-post"))
+        .expect("request")
+        .idempotent(true)
+        .header("idempotency-key", "retry-key")
+        .send()
+        .await
+        .expect_err("post error after retries");
+    assert!(matches!(error, SdkError::Api(problem) if problem.status == 503));
+    assert_eq!(state.post_hits.load(Ordering::SeqCst), 3);
 }
 
 #[tokio::test]

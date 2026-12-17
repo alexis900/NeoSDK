@@ -14,6 +14,8 @@ pub use neosdk_core::{
 pub use neosdk_http as http;
 #[cfg(feature = "neoid")]
 pub use neosdk_neoid as neoid;
+#[cfg(feature = "neoserver")]
+pub use neosdk_neoserver as neoserver;
 #[cfg(feature = "neoid")]
 pub use neosdk_oidc as oidc;
 #[cfg(feature = "session")]

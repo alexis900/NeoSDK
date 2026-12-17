@@ -114,6 +114,7 @@ impl HttpClient {
         let retry = request.retry.clone().unwrap_or_else(|| self.retry.clone());
         retry.validate()?;
         validate_headers(&request.headers)?;
+        let explicitly_idempotent = request.idempotent;
 
         let mut attempt = 0_u32;
         loop {
@@ -121,7 +122,13 @@ impl HttpClient {
             match result {
                 Ok(raw) => {
                     let status = raw.status;
-                    if retry.should_retry(request.method, attempt, Some(status), false) {
+                    if retry.should_retry_with(
+                        request.method,
+                        attempt,
+                        Some(status),
+                        false,
+                        explicitly_idempotent,
+                    ) {
                         let retry_after = parse_retry_after(&raw.headers);
                         tokio::time::sleep(retry.delay(attempt, retry_after)).await;
                         attempt += 1;
@@ -131,7 +138,13 @@ impl HttpClient {
                 }
                 Err(error) => {
                     let retryable = matches!(error, RawError::Transport(ref t) if t.is_retryable());
-                    if retry.should_retry(request.method, attempt, None, retryable) {
+                    if retry.should_retry_with(
+                        request.method,
+                        attempt,
+                        None,
+                        retryable,
+                        explicitly_idempotent,
+                    ) {
                         tokio::time::sleep(retry.delay(attempt, None)).await;
                         attempt += 1;
                         continue;

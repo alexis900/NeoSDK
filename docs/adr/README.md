@@ -14,3 +14,4 @@ Una decisión aceptada no se edita para cambiar su sentido: se sustituye por otr
 | [0006](0006-security-baseline.md) | Aceptado | Línea base de seguridad y política de secretos |
 | [0007](0007-versioning-and-release.md) | Aceptado | SemVer, compatibilidad, distribución y deprecación |
 | [0008](0008-repository-and-ci.md) | Aceptado | Repositorio único, estructura, CI y licencia |
+| [0009](0009-neoserver-client-contract-v1.md) | Aceptado | Contrato inicial v1 del cliente NeoServer y auth M2M no soportada |

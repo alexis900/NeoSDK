@@ -1,8 +1,8 @@
 # Contratos e interfaces públicas
 
-> Estado: **F2 parcial (0.2.0)**. Las firmas describen la API pública real de los crates
-> `neosdk-core`, `neosdk-http`, `neosdk-oidc`, `neosdk-neoid`, `neosdk-session` y `neosdk`.
-> `neoserver` (F3) se marca como planificado. Mientras el proyecto esté en `0.x` la API puede
+> Estado: **F3 parcial (0.3.0)**. Las firmas describen la API pública real de los crates
+> `neosdk-core`, `neosdk-http`, `neosdk-oidc`, `neosdk-neoid`, `neosdk-session`,
+> `neosdk-neoserver` y la fachada `neosdk`. Mientras el proyecto esté en `0.x` la API puede
 > cambiar con aviso en CHANGELOG.
 
 ## Convenciones generales
@@ -129,6 +129,12 @@ pub struct HttpClientConfig {
 }
 
 pub struct RetryPolicy { pub max_retries: u32, pub base_delay: Duration, pub max_delay: Duration }
+impl RetryPolicy {
+    pub fn should_retry(&self, method: HttpMethod, attempt: u32, status: Option<u16>,
+        transport_retryable: bool) -> bool;
+    pub fn should_retry_with(&self, method: HttpMethod, attempt: u32, status: Option<u16>,
+        transport_retryable: bool, explicitly_idempotent: bool) -> bool;
+}
 pub struct HttpClient { /* reqwest::Client + política */ }
 
 impl HttpClient {
@@ -149,6 +155,7 @@ impl HttpRequest<'_> {
     pub fn max_response_bytes(self, max: usize) -> Self;
     pub fn timeout(self, timeout: Duration) -> Self;
     pub fn retry(self, policy: RetryPolicy) -> Self;
+    pub fn idempotent(self, idempotent: bool) -> Self;
     pub async fn send(self) -> Result<HttpResponse, SdkError>;
 }
 
@@ -330,10 +337,109 @@ En producción genera `__Host-<app>_session` y `__Host-<app>_csrf`; en desarroll
 `<app>_session`/`<app>_csrf`. No impone esquema SQL ni store: NeoHub conserva `hub_sessions` y
 `login_requests` y usa `TokenCipher` de `neosdk-core`.
 
-## Planificado (no implementado en F1/F2)
+## `neosdk-neoserver` (implementado en F3, feature `neoserver`)
 
-### `neosdk-neoserver` (F3)
+Reexporta también `HttpClientConfig`, `HttpMethod` y `RetryPolicy` de `neosdk-http`.
 
-Cliente opcional con `NeoServerConfig`, `NeoServerClient`, capabilities/versionado,
-`problem+json`, paginación por cursor, ETag/If-Match y `BearerTokenSource`. No existirá
-`sync`/`outbox`/`events` en la API sin ADR y dos consumidores reales.
+```rust
+pub const API_VERSION_HEADER: &str = "x-neoserver-api-version";
+pub const DEFAULT_API_VERSION: &str = "v1";
+pub const SUPPORTED_API_VERSIONS: &[&str] = &["v1"];
+pub const DEFAULT_MAX_PAGE_SIZE: u32 = 100;
+pub const MAX_MAX_PAGE_SIZE: u32 = 1000;
+pub const DEFAULT_MAX_RESPONSE_BYTES: usize = 2 * 1024 * 1024;
+
+pub trait BearerTokenSource: Send + Sync {
+    fn token(&self) -> Option<SecretString>;
+}
+pub enum AuthSource { None, Bearer(Arc<dyn BearerTokenSource>) }
+
+pub struct NeoServerConfig {
+    pub base_url: String,
+    pub api_version: String,
+    pub http: HttpClientConfig,
+    pub auth: AuthSource,
+    pub max_page_size: u32,
+}
+impl NeoServerConfig {
+    pub fn new(base_url: impl Into<String>) -> Self;
+    pub fn with_http(self, http: HttpClientConfig) -> Self;
+    pub fn with_api_version(self, api_version: impl Into<String>) -> Self;
+    pub fn with_bearer(self, source: Arc<dyn BearerTokenSource>) -> Self;
+    pub fn with_max_page_size(self, max_page_size: u32) -> Self;
+    pub fn validate(&self) -> Result<(), ConfigError>;
+}
+
+pub struct Capability { pub name: String, pub version: u32 }
+pub struct ServerLimits {
+    pub default_page_size: Option<u32>,
+    pub max_page_size: Option<u32>,
+}
+pub struct ServerCapabilities {
+    pub api_version: String,
+    pub supported_versions: Vec<String>,
+    pub capabilities: Vec<Capability>,
+    pub limits: ServerLimits,
+}
+impl ServerCapabilities {
+    pub fn supports(&self, name: &str, minimum_version: u32) -> bool;
+    pub fn supports_api_version(&self, expected: &str) -> bool;
+    pub fn validate(&self, expected_version: &str) -> Result<(), SdkError>;
+}
+
+pub struct PageRequest { pub cursor: Option<String>, pub limit: Option<u32> }
+// new, with_cursor, with_limit, validate(max_page_size)
+pub struct CursorPage<T> { pub items: Vec<T>, pub next_cursor: Option<String> }
+impl<T> CursorPage<T> { pub const fn has_next(&self) -> bool; }
+
+pub struct NeoServerClient { /* config, HttpClient, caché de capabilities */ }
+impl NeoServerClient {
+    pub fn new(config: NeoServerConfig) -> Result<Self, SdkError>;
+    pub fn config(&self) -> &NeoServerConfig;
+    pub fn request(&self, method: HttpMethod, path: impl Into<String>) -> NeoServerRequest<'_>;
+    pub fn get(&self, path: impl Into<String>) -> NeoServerRequest<'_>;
+    pub async fn capabilities(&self) -> Result<ServerCapabilities, SdkError>;
+    pub fn cached_capabilities(&self) -> Option<ServerCapabilities>;
+    pub fn supports(&self, name: &str, minimum_version: u32) -> bool;
+    pub async fn require_capability(&self, capability: &'static str, minimum_version: u32)
+        -> Result<ServerCapabilities, SdkError>;
+    pub async fn get_page<T: DeserializeOwned>(&self, path: &str, page: &PageRequest)
+        -> Result<CursorPage<T>, SdkError>;
+    pub fn client_credentials() -> Result<(), SdkError>; // siempre Unsupported
+    pub const fn supported_api_versions() -> &'static [&'static str];
+}
+
+pub struct NeoServerRequest<'a> { /* builder */ }
+impl NeoServerRequest<'_> {
+    pub fn query(self, key: impl Into<String>, value: impl Into<String>) -> Self;
+    pub fn query_opt(self, key: &str, value: Option<impl Into<String>>) -> Self;
+    pub fn header(self, name: impl Into<String>, value: impl Into<String>) -> Self;
+    pub fn correlation_id(self, id: impl Into<String>) -> Self;
+    pub fn if_match(self, etag: impl Into<String>) -> Self;
+    pub fn if_none_match(self, etag: impl Into<String>) -> Self;
+    pub fn idempotency_key(self, key: impl Into<String>) -> Self;
+    pub fn idempotent(self, idempotent: bool) -> Self;
+    pub fn json<T: Serialize>(self, value: &T) -> Result<Self, SdkError>;
+    pub fn max_response_bytes(self, max: usize) -> Self;
+    pub fn timeout(self, timeout: Duration) -> Self;
+    pub fn retry(self, policy: RetryPolicy) -> Self;
+    pub async fn send(self) -> Result<NeoServerResponse, SdkError>;
+}
+
+pub struct NeoServerResponse { /* status, headers, body */ }
+impl NeoServerResponse {
+    pub const fn status(&self) -> u16;
+    pub const fn is_success(&self) -> bool;
+    pub fn header(&self, name: &str) -> Option<&str>;
+    pub fn etag(&self) -> Option<&str>;
+    pub fn request_id(&self) -> Option<&str>;
+    pub fn body(&self) -> &[u8];
+    pub fn json<T: DeserializeOwned>(&self) -> Result<T, SdkError>;
+}
+```
+
+Contrato v1 congelado en [ADR-0009](../adr/0009-neoserver-client-contract-v1.md): cabecera de
+versión, `GET /capabilities`, sobre de página `{items,next_cursor}`, `problem+json`, ETag/If-Match,
+`Idempotency-Key` y bearer delegado. 401 se mapea a `AuthenticationError::TokenRejected(401)`;
+403/409/412/422 permanecen como `SdkError::Api(ProblemDetails)` para que el dominio decida. El
+cliente no implementa sync/outbox/eventos y `client_credentials()` devuelve `Unsupported`.
