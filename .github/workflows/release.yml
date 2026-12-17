@@ -37,6 +37,12 @@ jobs:
           cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
           cargo test --locked --workspace --all-features
           cargo run --locked -q -p neosdk-conformance -- fixtures
+          cargo check --locked -p neosdk
+          cargo check --locked -p neosdk --no-default-features
+          cargo check --locked -p neosdk --no-default-features --features neoid
+          cargo check --locked -p neosdk --no-default-features --features http
+          cargo check --locked -p neosdk --no-default-features --features session
+          cargo check --locked -p neosdk --no-default-features --features neoserver
           cargo run --locked -q -p xtask -- check
           RUSTDOCFLAGS="-D warnings" cargo doc --locked --workspace --all-features --no-deps
       - name: Dependencies

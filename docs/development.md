@@ -90,8 +90,8 @@ Etapas actuales de `.github/workflows/ci.yml` y `.github/workflows/release.yml`:
 2. `cargo fmt --all --check`.
 3. `cargo clippy --locked --workspace --all-targets --all-features -- -D warnings`.
 4. `cargo test --locked --workspace --all-features` (unitarios/conformidad/OP simulado).
-5. Comprobaciones de features mínimas de la fachada (`no-default-features`, `http`, `session`,
-   `neoserver`).
+5. Comprobaciones de features mínimas de la fachada (por defecto, `no-default-features`,
+   `neoid`, `http`, `session`, `neoserver`).
 6. `cargo run --locked -p neosdk-conformance -- fixtures` contra los fixtures versionados.
 7. `cargo run --locked -p xtask -- check` (allowlist de módulos y máximo 600 líneas).
 8. `cargo deny check` (avisos, bans, licencias, fuentes).
