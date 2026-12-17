@@ -1,11 +1,12 @@
 # Diseño del repositorio
 
-## Estado actual (F3 parcial, 0.3.0)
+## Estado actual (F2 y F3 completados, 0.3.0)
 
 Existe el workspace Rust con `crates/neosdk-{core,http,oidc,neoid,session,neoserver}` y la
 fachada `neosdk`, `fixtures/`, `tools/conformance`, tres ejemplos, `xtask` y la CI. NeoHub es el
-piloto migrado a `neoid` + `session`; `neosdk-neoserver` implementa el contrato v1 de F3 y queda
-pendiente la validación por dos consumidores. No hay paquetes publicados en registros.
+piloto F2 y NeoDNS el segundo consumidor migrado a `neoid` + `session`; `neosdk-neoserver`
+implementa el contrato v1 de F3 validado por NeoHub H7 y NeoDNS. No hay paquetes publicados en
+registros.
 
 ## Estructura objetivo
 
