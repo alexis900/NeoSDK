@@ -18,6 +18,7 @@ hkdf = "0.12"
 httpdate = "1"
 jsonwebtoken = "9"
 rand = "0.8"
+rcgen = "0.14"
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
 rustls = { version = "0.23", default-features = false }
 serde = { version = "1", features = ["derive"] }
@@ -26,6 +27,7 @@ sha2 = "0.10"
 subtle = "2"
 thiserror = "2"
 tokio = { version = "1", default-features = false, features = ["time", "sync"] }
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12"] }
 toml = "0.9"
 url = "2"
 uuid = { version = "1", features = ["v7", "serde"] }
